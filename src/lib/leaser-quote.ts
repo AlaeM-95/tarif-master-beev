@@ -1025,6 +1025,21 @@ const tokenHit = (t: string, targetTokens: string[], targetCompact: string) =>
   (t.length >= 4 && targetTokens.some((x) => x.length >= 4 && (x.startsWith(t) || t.startsWith(x)))) ||
   (t.length >= 3 && targetCompact.includes(t));
 
+/** Codes courts qui désignent le modèle : « Model Y » → [y], « Q4 e-tron » → [q4], « ID.4 » → [4].
+ *  Les mots génériques d'une ou deux lettres (« ID », « e ») ne comptent pas. */
+const MODEL_ID_STOP = new Set(["id", "e", "de", "la", "le", "by"]);
+function modelIds(model: string): string[] {
+  return norm(model).split(" ").filter((t) => t.length > 0 && t.length <= 2 && !MODEL_ID_STOP.has(t));
+}
+
+/** « rwd » (propulsion / traction) ou « awd » (intégrale), sinon "" (non précisé). */
+function driveOf(s: string): "" | "2wd" | "awd" {
+  const n = norm(s);
+  if (/\b(awd|4wd|4x4|4motion|quattro|xdrive|4matic|dual motor|integrale|transmission integrale|all wheel)\b/.test(n)) return "awd";
+  if (/\b(rwd|fwd|2wd|propulsion|traction)\b/.test(n)) return "2wd";
+  return "";
+}
+
 /** conflict : une donnée chiffrée du devis contredit la fiche (batterie) — jamais « Reconnu ». */
 export type CatalogueMatch = { vehicle: Vehicle; score: number; conflict?: boolean };
 
@@ -1045,6 +1060,11 @@ export function matchCatalogue(q: LeaserQuote, vehicles: Vehicle[]): CatalogueMa
   const TECH = /^(kwh|kw|ch|cv|ps|hp|din|rwd|awd|fwd|4x4|4wd|2wd|auto|bva|bvm|bvm5|bvm6|dsg|edc|eat8|boite)$/;
   const finTok = norm(q.vehicle.finition).split(" ").filter((t) => t.length > 1 && !/\d/.test(t) && !TECH.test(t));
   // « 82.5 kWh » devient « 82 5 kwh » après normalisation ; « 204 77 kwh » (ch puis kWh) : on garde 77.
+  const qIds = modelIds(q.vehicle.model);
+  // Transmission lue dans la finition : propulsion / traction (2 roues motrices) contre
+  // transmission intégrale (AWD, Dual Motor, 4MOTION, quattro…).
+  const qDrive = driveOf(`${q.vehicle.finition} ${q.vehicle.model}`);
+  const qPrice = q.price.catalogueTtc ?? 0;
   const kwh = norm(`${q.vehicle.finition} ${q.vehicle.model}`).match(/(\d+)(?: (\d{1,2}))?\s*kwh/);
   const kwhVal = kwh ? (kwh[2] && Number(kwh[1]) > 150 ? Number(kwh[2]) : Number(kwh[2] ? `${kwh[1]}.${kwh[2]}` : kwh[1])) : null;
   return vehicles
@@ -1073,6 +1093,10 @@ export function matchCatalogue(q: LeaserQuote, vehicles: Vehicle[]): CatalogueMa
       const qNums = qModel.match(/\d+/g) ?? [];
       const vNums = vModel.match(/\d+/g) ?? [];
       if (qNums.length > 0 && vNums.length > 0 && !qNums.some((n) => vNums.includes(n))) return { vehicle: v, score: 0 };
+      // Lettre ou code court qui désigne le modèle (Model Y ≠ Model 3, Model S ≠ Model X,
+      // Q4 ≠ Q6) : s'ils diffèrent des deux côtés, autre véhicule.
+      const vIds = modelIds(v.model);
+      if (qIds.length > 0 && vIds.length > 0 && !qIds.some((t) => vIds.includes(t))) return { vehicle: v, score: 0 };
       score += modelScore;
       // Version / finition : les mots du devis retrouvés dans la version (ou le modèle) Beev.
       // Aucun mot commun (Sportline ≠ Plus) : jamais « Reconnu ».
@@ -1094,6 +1118,15 @@ export function matchCatalogue(q: LeaserQuote, vehicles: Vehicle[]): CatalogueMa
         else if (diff > 3 && diff / Math.max(v.batteryKwh, kwhVal) > 0.1) { score -= 1.5; conflict = true; }
       }
       if (q.vehicle.powerHp && v.powerHp && Math.abs(v.powerHp - q.vehicle.powerHp) / q.vehicle.powerHp <= 0.05) score += 1;
+      // Transmission contradictoire (Propulsion ≠ AWD) : autre version, jamais « Reconnu ».
+      const vDrive = driveOf(`${v.version} ${v.model}`);
+      if (qDrive && vDrive && qDrive !== vDrive) { score -= 1.5; conflict = true; }
+      // Prix catalogue : identique (±1,5 %) → même version ; proche (±5 %) → petit bonus.
+      if (qPrice > 0 && v.priceTtc > 0) {
+        const d = Math.abs(v.priceTtc - qPrice) / qPrice;
+        if (d <= 0.015) score += 1;
+        else if (d <= 0.05) score += 0.5;
+      }
       return { vehicle: v, score, conflict: conflict || trimMiss };
     })
     .filter((x) => x.score > 1)
