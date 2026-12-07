@@ -73,20 +73,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     init();
 
-    // Listener changements de session — wrappé dans try/catch défensif
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      try {
-        setSession(session);
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          const userRole = await fetchRole(session.user.id);
-          setRole(userRole);
-        } else {
-          setRole(null);
-        }
-      } catch (err) {
-        console.error("[auth] onAuthStateChange error:", err);
-      }
+    // Listener changements de session. Supabase appelle ce callback en tenant son
+    // verrou d'authentification (ex. renouvellement du jeton au chargement) : y
+    // attendre une requête Supabase (fetchRole) bloquait ce verrou pour de bon, et
+    // plus aucune lecture ne partait (catalogue vide dans le choix du véhicule…).
+    // La lecture du rôle est donc différée hors du callback, qui reste synchrone.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      setSession(session);
+      setUser(session?.user ?? null);
+      if (!session?.user) { setRole(null); return; }
+      if (event === "TOKEN_REFRESHED") return; // même utilisateur : rôle inchangé
+      const userId = session.user.id;
+      setTimeout(() => {
+        fetchRole(userId).then(setRole).catch((err) => console.error("[auth] onAuthStateChange error:", err));
+      }, 0);
     });
 
     return () => subscription.unsubscribe();
