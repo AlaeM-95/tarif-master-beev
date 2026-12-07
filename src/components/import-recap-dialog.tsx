@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { Vehicle } from "@/lib/catalog";
 import type { SelectedVehicle } from "@/lib/pdf";
 import { matchCatalogue as suggestFromCatalogue } from "@/lib/vehicle-reference";
+import { VehiclePicker } from "@/components/vehicle-picker";
 
 export type ImportRecapStatus = "reconnu" | "a-verifier" | "cree" | "fichier";
 
@@ -169,17 +170,17 @@ export function ImportRecapDialog({
                         {v.isCurrentFleet && <p className="mt-1 text-[10px] text-muted-foreground">Flotte actuelle</p>}
                       </td>
                       <td className="py-2 pr-2">
-                        <select
-                          className="w-full rounded border border-border/60 bg-background px-1.5 py-1 text-xs"
+                        <VehiclePicker
+                          vehicles={sorted}
                           value={v.id}
-                          onChange={(e) => {
-                            const next = catalogue.find((c) => c.id === e.target.value);
+                          className="h-8 text-xs"
+                          extraOption={inCatalogue ? undefined : { id: v.id, label: `${v.brand} ${v.model} · ${v.version || "—"} (fiche du fichier)` }}
+                          suggestions={sug ? [sug.match] : []}
+                          onChange={(id) => {
+                            const next = catalogue.find((c) => c.id === id);
                             if (next) onChangeVehicle(it.instanceId, next);
                           }}
-                        >
-                          {!inCatalogue && <option value={v.id}>{v.brand} {v.model} · {v.version || "—"} (fiche du fichier)</option>}
-                          {sorted.map((c) => <option key={c.id} value={c.id}>{c.brand} {c.model} · {c.version}</option>)}
-                        </select>
+                        />
                         {sug && (
                           <button
                             type="button"

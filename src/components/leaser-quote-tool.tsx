@@ -5,6 +5,7 @@
 // pour confirmation avant tout envoi.
 
 import { useMemo, useRef, useState } from "react";
+import { VehiclePicker } from "@/components/vehicle-picker";
 import { AlertTriangle, CheckCircle2, FileDown, FilePlus2, FileSearch, Loader2, PenLine, Plus, Save, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -335,17 +336,12 @@ export function LeaserQuoteTool({ vehicles, client, canSaveOffer, onAddToDevis }
                   </Field>
                 </div>
                 <Field label="Véhicule du catalogue Beev" q={q}>
-                  <select className={SELECT_CLS} value={chosenId} onChange={(e) => setChoice((c) => ({ ...c, [q.id]: e.target.value }))}>
-                    <option value="">Choisir…</option>
-                    {matches.length > 0 && (
-                      <optgroup label="Correspondances">
-                        {matches.map(({ vehicle: v }) => <option key={v.id} value={v.id}>{v.brand} {v.model} · {v.version}</option>)}
-                      </optgroup>
-                    )}
-                    <optgroup label="Tout le catalogue">
-                      {[...vehicles].sort((a, b) => `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`)).map((v) => <option key={`all-${v.id}`} value={v.id}>{v.brand} {v.model} · {v.version}</option>)}
-                    </optgroup>
-                  </select>
+                  <VehiclePicker
+                    vehicles={vehicles}
+                    value={chosenId}
+                    suggestions={matches.map((m) => m.vehicle)}
+                    onChange={(id) => setChoice((c) => ({ ...c, [q.id]: id }))}
+                  />
                   {chosen && manualChoice == null && auto && (
                     <p className={`mt-1 text-[11px] ${auto.confidence === "high" ? "text-emerald-700" : "text-amber-700"}`}>
                       {auto.confidence === "high" ? "✓ Reconnu automatiquement" : "≈ Rapproché automatiquement, à vérifier"} : {chosen.brand} {chosen.model} · {chosen.version}
@@ -353,7 +349,7 @@ export function LeaserQuoteTool({ vehicles, client, canSaveOffer, onAddToDevis }
                   )}
                   {!chosen && q.vehicle.brand && (
                     <p className="mt-1 text-[11px] text-amber-700">
-                      {matches.length > 0 ? "Plusieurs véhicules possibles : choisissez la bonne version." : "Aucun véhicule correspondant dans la base : choisissez-le dans la liste."}
+                      {matches.length > 0 ? "Plusieurs véhicules possibles : choisissez la bonne version." : "Aucun véhicule correspondant dans la base : cherchez-le dans la liste (marque, modèle ou version)."}
                     </p>
                   )}
                 </Field>
