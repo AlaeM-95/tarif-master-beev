@@ -365,6 +365,9 @@ export function LeaserQuoteTool({ vehicles, client, canSaveOffer, onAddToDevis }
                       ? { optionsTtc: Math.round((q.price.totalTtc - v) * 100) / 100 } : {}),
                   })} /></Field>
                   <Field label="Options TTC (€)" q={q}><NumInput value={q.price.optionsTtc} onChange={(v) => setPrice({ optionsTtc: v })} /></Field>
+                  <Field label="Accessoires TTC (€)" q={q} className="col-span-2"><NumInput value={q.price.accessoriesTtc ?? null} onChange={(v) => setPrice({ accessoriesTtc: v })} placeholder="compris dans le loyer (barre de remorquage…)" />
+                    {(q.price.accessories ?? []).length > 0 && <p className="mt-1 text-[11px] text-muted-foreground">{(q.price.accessories ?? []).map((a) => a.name).join(", ")}</p>}
+                  </Field>
                   <Field label="Catalogue + options TTC (€)" q={q} className="col-span-2"><NumInput value={q.price.totalTtc} onChange={(v) => setPrice({ totalTtc: v })} placeholder="si le devis ne sépare pas les deux" /></Field>
                   <Field label="Durée (mois)" q={q} flagKey="contrat"><NumInput value={q.contract.months || null} onChange={(v) => setCt({ months: v ?? 0 })} step="1" /></Field>
                   <Field label="Kilométrage du contrat" q={q}><NumInput value={q.contract.km || null} onChange={(v) => setCt({ km: v ?? 0 })} step="1000" /></Field>

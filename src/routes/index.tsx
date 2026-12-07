@@ -1302,6 +1302,13 @@ function App() {
     const optionLines: LineItem[] = pricedOptions.length === 0 && quote.price.options.length > 0 && (quote.price.optionsTtc ?? 0) > 0
       ? [{ label: `Options : ${quote.price.options.map((o) => o.name).join(", ")}`, qty: 1, unitHt: quote.price.optionsTtc as number }]
       : pricedOptions;
+    // Accessoires compris dans le loyer (Ayvens : barre de remorquage…) : une ligne chacun,
+    // ou une ligne globale si seul le montant total est connu.
+    const accList = (quote.price.accessories ?? []).filter((a) => (a.priceTtc ?? 0) > 0);
+    const accTotal = quote.price.accessoriesTtc ?? 0;
+    const accessoryLines: LineItem[] = accList.length > 0
+      ? accList.map((a) => ({ label: `Accessoire : ${a.name}`, qty: 1, unitHt: a.priceTtc as number }))
+      : accTotal > 0 ? [{ label: "Accessoires", qty: 1, unitHt: accTotal }] : [];
     const km = leaserKmPerYear(quote);
     // Données du devis loueur reportées dans la ligne de la Sélection en cours :
     // durée, kilométrage annuel, loyer, apport, assurance, options. Une donnée non
@@ -1348,7 +1355,7 @@ function App() {
     if (existing) {
       mode = "maj";
       targetId = existing.instanceId ?? existing.vehicle.id;
-      next = { ...cur, [targetId]: { ...existing, vehicle: matched && existing.vehicle.id !== matched.id ? matched : existing.vehicle.id === v.id || existing.leaserQuoteId === quote.id ? existing.vehicle : v, ...fromQuote, options: optionLines.length > 0 ? optionLines : existing.options, ...withGroup(existing) } };
+      next = { ...cur, [targetId]: { ...existing, vehicle: matched && existing.vehicle.id !== matched.id ? matched : existing.vehicle.id === v.id || existing.leaserQuoteId === quote.id ? existing.vehicle : v, ...fromQuote, options: optionLines.length + accessoryLines.length > 0 ? [...optionLines, ...accessoryLines] : existing.options, ...withGroup(existing) } };
     } else {
       mode = "ajout";
       targetId = newInstanceId();
@@ -1364,7 +1371,7 @@ function App() {
           kmPerYear: energy.kmPerYear,
           includeTco: true,
           services: [],
-          options: optionLines,
+          options: [...optionLines, ...accessoryLines],
           ...fromQuote,
           ...(importGroup ? groupsPatch([importGroup]) : {}),
         },

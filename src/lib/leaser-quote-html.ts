@@ -12,6 +12,7 @@ import {
   kmPerYear,
   netDownPayment,
   priceTotal,
+  accessoriesTotal,
   validityText,
   type LeaserQuote,
   type RentCat,
@@ -170,16 +171,26 @@ export function renderLeaserQuoteHtml(q: LeaserQuote, o: QuoteRenderOpts): strin
   // Devis sans prix par option (BPCE : un seul total catalogue + options) : une fois le
   // prix catalogue connu, les options sont regroupées sur une ligne avec la différence.
   const unpriced = q.price.options.length > 0 && q.price.options.every((x) => x.priceTtc == null);
-  const optGap = q.price.optionsTtc ?? (q.price.catalogueTtc != null && total > q.price.catalogueTtc ? Math.round((total - q.price.catalogueTtc) * 100) / 100 : null);
+  const accTot = accessoriesTotal(q);
+  const totalSansAcc = total - accTot;
+  const optGap = q.price.optionsTtc ?? (q.price.catalogueTtc != null && totalSansAcc > q.price.catalogueTtc ? Math.round((totalSansAcc - q.price.catalogueTtc) * 100) / 100 : null);
   const opts = unpriced && q.price.catalogueTtc != null && optGap != null && optGap > 0
     ? `<div class="r"><span>Options : ${esc(q.price.options.map((x) => x.name).join(", "))}</span><b>${eur(optGap)}</b></div>`
     : q.price.options
       .map((x) => `<div class="r"><span>${esc(x.name)}</span><b>${x.priceTtc == null ? "incluse au total" : eur(x.priceTtc)}</b></div>`)
       .join("");
+  // Accessoires compris dans le loyer (barre de remorquage…) : détaillés sous les options.
+  const accList = q.price.accessories ?? [];
+  const accs = accTot > 0
+    ? accList.some((x) => x.priceTtc != null)
+      ? accList.map((x) => `<div class="r"><span>Accessoire : ${esc(x.name)}</span><b>${x.priceTtc == null ? "inclus au total" : eur(x.priceTtc)}</b></div>`).join("")
+      : `<div class="r"><span>Accessoires${accList.length ? ` : ${esc(accList.map((x) => x.name).join(", "))}` : ""}</span><b>${eur(accTot)}</b></div>`
+    : "";
+  const totLabel = accTot > 0 ? "Total véhicule, options et accessoires" : "Total véhicule et options";
   const prixRows =
     q.price.catalogueTtc != null
-      ? `<div class="r"><span>Prix catalogue TTC</span><b>${eur(q.price.catalogueTtc)}</b></div>${opts}<div class="r tot"><span>Total véhicule et options</span><b>${eur(total)}</b></div>`
-      : `${opts ? `<div class="r"><span>Options</span><b></b></div>${opts}` : ""}<div class="r tot"><span>Catalogue et options TTC</span><b>${eur(total)}</b></div>`;
+      ? `<div class="r"><span>Prix catalogue TTC</span><b>${eur(q.price.catalogueTtc)}</b></div>${opts}${accs}<div class="r tot"><span>${totLabel}</span><b>${eur(total)}</b></div>`
+      : `${opts ? `<div class="r"><span>Options</span><b></b></div>${opts}` : ""}${accs}<div class="r tot"><span>${accTot > 0 ? "Catalogue, options et accessoires TTC" : "Catalogue et options TTC"}</span><b>${eur(total)}</b></div>`;
 
   const apport = q.downPayment.ambiguous
     ? `<div class="v">à confirmer</div><div class="s">libellé ambigu sur le devis</div>`

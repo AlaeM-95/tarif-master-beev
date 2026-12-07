@@ -100,6 +100,9 @@ export type LeaserQuote = {
     /** Total véhicule + options quand le devis ne sépare pas les deux. */
     totalTtc: number | null;
     options: QuoteOption[];
+    /** Accessoires compris dans le loyer (Ayvens : barre de remorquage…), hors options. */
+    accessoriesTtc?: number | null;
+    accessories?: QuoteOption[];
     note: string;
   };
   contract: { months: number; km: number; kmSuppTtc: number | null; tolerance: string };
@@ -132,7 +135,7 @@ export function blankQuote(leaser: LeaserId, fileName = ""): LeaserQuote {
     validUntilIso: null,
     client: "",
     vehicle: { brand: "", model: "", finition: "", body: "", energy: "Électrique", gearbox: "", powerHp: null, fiscalHp: null, co2: null, weightKg: null, ecoScore: null, ecoScoreOk: null },
-    price: { catalogueTtc: null, optionsTtc: null, totalTtc: null, options: [], note: "" },
+    price: { catalogueTtc: null, optionsTtc: null, totalTtc: null, options: [], accessoriesTtc: null, accessories: [], note: "" },
     contract: { months: 0, km: 0, kmSuppTtc: null, tolerance: "" },
     rent: { totalTtc: 0, totalHt: null, lines: [] },
     downPayment: { amount: 0, ceePrime: 0, ambiguous: false },
@@ -184,10 +187,16 @@ export function validityText(q: LeaserQuote): string {
   return "à confirmer";
 }
 
-/** Prix véhicule + options TTC (total du devis ou somme catalogue + options). */
+/** Accessoires TTC compris dans le loyer (montant lu, sinon somme des lignes). */
+export function accessoriesTotal(q: LeaserQuote): number {
+  if (q.price.accessoriesTtc != null) return q.price.accessoriesTtc;
+  return Math.round((q.price.accessories ?? []).reduce((a, o) => a + (o.priceTtc ?? 0), 0) * 100) / 100;
+}
+
+/** Prix véhicule + options + accessoires TTC (total du devis ou somme catalogue + options). */
 export function priceTotal(q: LeaserQuote): number {
-  if (q.price.totalTtc != null) return q.price.totalTtc;
-  return (q.price.catalogueTtc ?? 0) + (q.price.optionsTtc ?? 0);
+  const base = q.price.totalTtc != null ? q.price.totalTtc : (q.price.catalogueTtc ?? 0) + (q.price.optionsTtc ?? 0);
+  return base + accessoriesTotal(q);
 }
 
 /** Ligne d'assurance du véhicule (dommages, RC, garanties, honoraires de gestion
@@ -405,6 +414,26 @@ function parseAyvens(text: string, fileName: string): LeaserQuote {
     seenOpt.add(key);
     q.price.options.push({ name: prettyOption(m[1]), priceTtc: toNum(m[3]) });
   }
+  // Accessoires compris dans le loyer : bloc après les options (souvent en page 2),
+  // jusqu'à « Total accessoires ». Montant global lu sur la 1re page.
+  q.price.accessoriesTtc = toNum(rx(text, new RegExp(`Montant total des accessoires[^\\n]*?:?\\s*${M}\\s+[\\d.,]+\\s+${M}`, "i"))?.[2]);
+  const accStart = text.search(/^Accessoires compris dans le loyer\s+HT/im);
+  if (accStart >= 0) {
+    let accSlice = text.slice(accStart);
+    const accEnd = accSlice.search(/^Total accessoires/im);
+    if (accEnd > 0) accSlice = accSlice.slice(0, accEnd);
+    const seenAcc = new Set<string>();
+    for (const l of accSlice.split("\n")) {
+      const m = l.trim().match(new RegExp(`^(.+?)\\s+${M}\\s+(?:5,50|10,00|20,00)\\s+${M}$`));
+      if (!m || /^(total|montant|prix|loyer|ech[eé]ance|accessoires compris)\b/i.test(m[1].trim())) continue;
+      const key = `${m[1]}|${m[3]}`;
+      if (seenAcc.has(key)) continue;
+      seenAcc.add(key);
+      (q.price.accessories ??= []).push({ name: prettyOption(m[1]), priceTtc: toNum(m[3]) });
+    }
+  }
+  if (q.price.accessoriesTtc == null && (q.price.accessories ?? []).length > 0) q.price.accessoriesTtc = accessoriesTotal(q);
+
   const optSum = Math.round(q.price.options.reduce((a, o) => a + (o.priceTtc ?? 0), 0) * 100) / 100;
   if ((q.price.optionsTtc ?? 0) > 0 && Math.abs(optSum - (q.price.optionsTtc ?? 0)) > 0.05) {
     flag(q, "options", "check", `Options lues : ${optSum.toLocaleString("fr-FR")} € pour un total de ${(q.price.optionsTtc ?? 0).toLocaleString("fr-FR")} € sur le devis : liste à vérifier`);
