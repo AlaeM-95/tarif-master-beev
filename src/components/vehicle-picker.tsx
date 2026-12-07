@@ -2,7 +2,8 @@
 // à la place d'une liste déroulante de près de 200 lignes : le menu natif s'ouvrait
 // parfois en bas d'écran avec seulement ses premières lignes visibles.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -27,6 +28,14 @@ export function VehiclePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const qc = useQueryClient();
+  const [reloading, setReloading] = useState(false);
+  const reload = async () => {
+    setReloading(true);
+    try { await qc.refetchQueries({ queryKey: ["vehicles"] }); } finally { setReloading(false); }
+  };
+  // Liste vide à l'ouverture : le catalogue n'a pas pu être lu (session, réseau) → on relance la lecture.
+  useEffect(() => { if (open && vehicles.length === 0) void reload(); }, [open, vehicles.length === 0]);
 
   const sorted = useMemo(
     () => [...vehicles].sort((a, b) => label(a).localeCompare(label(b))),
@@ -66,7 +75,17 @@ export function VehiclePicker({
         <Command shouldFilter={false}>
           <CommandInput value={search} onValueChange={setSearch} placeholder="Rechercher : marque, modèle, version…" className="text-sm" />
           <CommandList className="max-h-[320px]">
-            <CommandEmpty>{sorted.length === 0 ? "Catalogue pas encore chargé : patientez ou rechargez la page." : `Aucun véhicule ne correspond à « ${search} ».`}</CommandEmpty>
+            {sorted.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                {reloading ? "Chargement du catalogue…" : (
+                  <>Le catalogue n'a pas pu être chargé.{" "}
+                    <button type="button" className="font-medium text-foreground underline" onClick={() => void reload()}>Réessayer</button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <CommandEmpty>{`Aucun véhicule ne correspond à « ${search} ».`}</CommandEmpty>
+            )}
             {extraOption && !words.length && (
               <CommandGroup heading="Fiche actuelle">
                 <CommandItem value={`extra-${extraOption.id}`} onSelect={() => pick(extraOption.id)} className="text-xs">

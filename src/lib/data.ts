@@ -210,9 +210,12 @@ async function fetchVehicles(): Promise<Vehicle[]> {
     .from("vehicles")
     .select("*")
     .order("position", { ascending: true });
+  // On lève l'erreur au lieu de renvoyer [] : React Query réessaie alors tout seul.
+  // Renvoyer [] mettait en cache un catalogue vide (« Catalogue pas encore chargé »
+  // dans le choix du véhicule) jusqu'au rechargement de la page.
   if (error) {
     console.error("Erreur fetch vehicles:", error);
-    return [];
+    throw new Error(error.message);
   }
   return (data ?? []).map(dbToVehicle);
 }
@@ -223,6 +226,8 @@ export function useVehiclesData() {
     queryKey: ["vehicles"],
     queryFn: fetchVehicles,
     staleTime: 30_000,
+    retry: 4,
+    retryDelay: (n) => Math.min(1000 * 2 ** n, 8000),
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["vehicles"] });
