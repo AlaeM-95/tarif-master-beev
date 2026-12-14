@@ -502,6 +502,10 @@ function EnergyAssumptions({ energy, onChange }: { energy: EnergyParams; onChang
         <AssumptionField label="Électricité à domicile" unit="€ / kWh" value={energy.kWhHome} step={0.01} onCommit={(n) => onChange({ ...energy, kWhHome: n })} />
         <AssumptionField label="Électricité en public" unit="€ / kWh" value={energy.kWhPublic} step={0.01} onCommit={(n) => onChange({ ...energy, kWhPublic: n })} />
         <AssumptionField label="Recharge à domicile" unit="%" value={energy.mixHomePct} step={1} max={100} onCommit={(n) => onChange({ ...energy, mixHomePct: Math.round(n) })} />
+        <label className="flex items-center gap-2 self-end pb-1 text-xs cursor-pointer select-none">
+          <input type="checkbox" className="h-4 w-4 accent-[#1E1E1E]" checked={!!energy.excludeAen} onChange={(ev) => onChange({ ...energy, excludeAen: ev.target.checked })} />
+          <span><b>Ne pas compter l'avantage en nature</b> (charges employeur sur AEN hors coût complet)</span>
+        </label>
       </div>
     </div>
   );

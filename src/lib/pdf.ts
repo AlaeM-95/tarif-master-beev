@@ -3975,7 +3975,7 @@ async function drawVehiclePage(doc: jsPDF, sv: SelectedVehicle, e: EnergyParams,
         kmContrat: sv.kmPerYear * duree,
         prixEssenceLitre: e.fuelPriceL ?? 1.75,
         prixKwhDomicile: e.kWhHome ?? 0.4,
-        prixKwhPublic: e.kWhPublic ?? 0.6, mixDomicilePct: e.mixHomePct,
+        prixKwhPublic: e.kWhPublic ?? 0.6, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
         optionsTotalTtc,
         remisePctOverride: sv.discountPct,
         apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
@@ -4569,7 +4569,7 @@ function drawFleetSynthesis(doc: jsPDF, vehicles: SelectedVehicle[], e: EnergyPa
     const opt = sv.options.reduce((s, o) => s + o.qty * o.unitHt, 0);
     const r = calculateTcoFull(sv.vehicle, {
       dureeAnnees: duree, kmContrat: sv.kmPerYear * duree,
-      prixEssenceLitre: e.fuelPriceL, prixKwhDomicile: e.kWhHome, prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixEssenceLitre: e.fuelPriceL, prixKwhDomicile: e.kWhHome, prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc: opt, remisePctOverride: sv.discountPct,
       apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
     }, loyerOverride !== undefined && loyerOverride > 0 ? loyerOverride : sv.negotiatedMonthly);
@@ -4748,7 +4748,7 @@ async function drawTcoDashboard(doc: jsPDF, vehiclesIn: SelectedVehicle[], e: En
       kmContrat: (sv.kmPerYear * sv.durationMonths) / 12,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc,
       remisePctOverride: sv.discountPct,
       apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
@@ -5156,7 +5156,7 @@ async function drawTcoImpact(doc: jsPDF, vehiclesIn: SelectedVehicle[], e: Energ
   const compute = (sv: SelectedVehicle) => {
     const duree = sv.durationMonths / 12;
     const optionsTotalTtc = sv.options.reduce((s, o) => s + o.qty * o.unitHt, 0);
-    const r = calculateTcoFull(sv.vehicle, { dureeAnnees: duree, kmContrat: sv.kmPerYear * duree, prixEssenceLitre: e.fuelPriceL, prixKwhDomicile: e.kWhHome, prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, optionsTotalTtc, remisePctOverride: sv.discountPct, apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv) }, sv.negotiatedMonthly);
+    const r = calculateTcoFull(sv.vehicle, { dureeAnnees: duree, kmContrat: sv.kmPerYear * duree, prixEssenceLitre: e.fuelPriceL, prixKwhDomicile: e.kWhHome, prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen, optionsTotalTtc, remisePctOverride: sv.discountPct, apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv) }, sv.negotiatedMonthly);
     const fisc = r.tvsTotal + r.malusCO2 + r.malusPoids;
     // Coût fiscal réel de l'AND (IS sur le montant réintégré), pas l'AND
     // brut — sinon ce segment + les autres dépasserait `total`.
@@ -5362,7 +5362,7 @@ async function drawTcoDetailedTable(doc: jsPDF, vehiclesIn: SelectedVehicle[], e
       kmContrat: sv.kmPerYear * duree,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc,
       remisePctOverride: sv.discountPct,
       apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
@@ -7619,7 +7619,7 @@ function gcPrepare(vehicles: SelectedVehicle[], e: EnergyParams): GcPrep {
       kmContrat: sv.kmPerYear * duree,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc: optionsTtc,
       remisePctOverride: sv.discountPct,
       apport: svApport(sv),
@@ -8584,7 +8584,7 @@ function drawDafMethod(doc: jsPDF, vehicles: SelectedVehicle[], e: EnergyParams,
       kmContrat: sv.kmPerYear * duree,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc: sv.options.reduce((s, o) => s + o.qty * o.unitHt, 0),
       remisePctOverride: sv.discountPct,
       apport: svApport(sv),
@@ -8886,7 +8886,7 @@ function drawTcoMethodAnnex(doc: jsPDF, vehicles: SelectedVehicle[], e: EnergyPa
     kmContrat: exKm,
     prixEssenceLitre: e.fuelPriceL,
     prixKwhDomicile: e.kWhHome,
-    prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+    prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
     optionsTotalTtc: exSv.options.reduce((s, o) => s + o.qty * o.unitHt, 0),
     remisePctOverride: exSv.discountPct,
     apport: svApport(exSv),
@@ -9036,7 +9036,7 @@ function drawTcoMethodAnnex(doc: jsPDF, vehicles: SelectedVehicle[], e: EnergyPa
       kmContrat: sv.kmPerYear * duree,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc: optionsTtc,
       remisePctOverride: sv.discountPct,
       apport: svApport(sv),
@@ -9322,7 +9322,7 @@ function drawTcoComparison(doc: jsPDF, vehicles: SelectedVehicle[], e: EnergyPar
       kmContrat,
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
-      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct,
+      prixKwhPublic: e.kWhPublic, mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc,
       remisePctOverride: sv.discountPct,
       apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
@@ -10351,7 +10351,7 @@ function drawFiscalAdvantages(doc: jsPDF, vehicles: SelectedVehicle[], energy: E
         kmContrat: sv.kmPerYear * (sv.durationMonths / 12),
         prixEssenceLitre: energy.fuelPriceL,
         prixKwhDomicile: energy.kWhHome,
-        prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct,
+        prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct, excludeAen: energy.excludeAen,
         remisePctOverride: sv.discountPct,
         apport: svApport(sv), assuranceMensuelle: svAssuranceMensuelle(sv),
       }, sv.negotiatedMonthly);
@@ -10524,7 +10524,7 @@ function drawFinancialSynthesis(
       const r = calculateTcoFull(sv.vehicle, {
         dureeAnnees: sv.durationMonths / 12,
         kmParAn: sv.kmPerYear,
-        mixDomicilePct: energy.mixHomePct,
+        mixDomicilePct: energy.mixHomePct, excludeAen: energy.excludeAen,
         prixKwhDom: energy.kWhHome,
         prixKwhPub: energy.kWhPublic,
         prixCarburant: energy.fuelPriceL,

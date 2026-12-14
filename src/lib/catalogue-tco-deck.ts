@@ -139,7 +139,7 @@ export function analyseSelection(
       prixEssenceLitre: e.fuelPriceL,
       prixKwhDomicile: e.kWhHome,
       prixKwhPublic: e.kWhPublic,
-      mixDomicilePct: e.mixHomePct,
+      mixDomicilePct: e.mixHomePct, excludeAen: e.excludeAen,
       optionsTotalTtc: optionsTtc,
       remisePctOverride: sv.discountPct,
       apport: Math.max(0, sv.apport ?? 0),
@@ -414,7 +414,7 @@ function matrixSlides(ctx: Ctx, groups: Group[], startN: number, total: number, 
       pages.push(lightFrame(ctx, n, total, `
         <div class="eyebrow">CE QUE VOUS PAYEZ VRAIMENT</div>
         <h2 class="t">Chaque mois, par véhicule, tout compris.</h2>
-        <p class="lede">Tout compris = <b>loyer</b> + <b>carburant ou électricité</b> + <b>taxes et charges</b> (TVS, malus, avantage en nature).</p>
+        <p class="lede">Tout compris = <b>loyer</b> + <b>carburant ou électricité</b> + <b>taxes et charges</b> (TVS, malus${groups.some((g) => g.props.some((p) => p.r.aenExclu)) ? ", AND ; avantage en nature non compté" : ", avantage en nature"}).</p>
         <div class="matrix" style="grid-template-columns:${tpl}">${head}${body}</div>
         <p class="fine">${mixed ? "<b>Attention, HT et TTC :</b> utilitaires chiffrés en HT (TVA récupérable), véhicules particuliers en TTC. " : ""}${fine}</p>`));
     }
@@ -506,7 +506,7 @@ function annexSlides(ctx: Ctx, groups: Group[], startN: number, total: number, h
         <thead><tr><th class="vn">VÉHICULE</th><th>CONTRAT</th><th>LOYERS</th><th>ÉNERGIE</th><th>TVS</th><th>MALUS</th><th>AND 25 %</th><th>AEN EMPLOYEUR</th><th>COÛT COMPLET</th><th>PAR MOIS</th></tr></thead>
         <tbody>${trs}</tbody>
       </table>
-      <p class="fine">${kmUniform} <b>AND 25 %</b> : impôt supplémentaire sur la part du prix au-dessus du plafond fiscal. <b>AEN employeur</b> : charges sociales sur l'avantage en nature (abattement de 70 % en électrique). ${hypo}</p>`);
+      <p class="fine">${kmUniform} <b>AND 25 %</b> : impôt supplémentaire sur la part du prix au-dessus du plafond fiscal. ${groups.some((g) => g.props.some((p) => p.r.aenExclu)) ? "<b>AEN employeur</b> : non compté, l'entreprise ne prend pas l'avantage en nature en compte." : "<b>AEN employeur</b> : charges sociales sur l'avantage en nature (abattement de 70 % en électrique)."} ${hypo}</p>`);
   });
 }
 

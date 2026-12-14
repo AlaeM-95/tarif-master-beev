@@ -3801,7 +3801,7 @@ function TcoCalculator({
       kmContrat: energy.kmPerYear * energy.durationYears,
       prixEssenceLitre: energy.fuelPriceL,
       prixKwhDomicile: energy.kWhHome,
-      prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct,
+      prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct, excludeAen: energy.excludeAen,
     };
     return Object.values(selectedV).map((sv) => {
       // sv.options sont saisies en TTC dans le panneau droit (la convention
@@ -3843,6 +3843,10 @@ function TcoCalculator({
           <NumField label="kWh public €" value={energy.kWhPublic} onChange={(n) => setEnergy({ ...energy, kWhPublic: n })} step={0.01} />
           <NumField label="Mix domicile %" value={energy.mixHomePct} onChange={(n) => setEnergy({ ...energy, mixHomePct: n })} />
           <NumField label="Prix borne domicile HT" value={energy.homeChargerCostHt ?? 1800} onChange={(n) => setEnergy({ ...energy, homeChargerCostHt: n })} />
+          <label className="col-span-full flex items-start gap-2 text-xs cursor-pointer select-none">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1E1E1E]" checked={!!energy.excludeAen} onChange={(ev) => setEnergy({ ...energy, excludeAen: ev.target.checked })} />
+            <span><b>Ne pas compter l'avantage en nature</b> · l'entreprise ne prend pas l'AEN en compte : les charges employeur sur AEN sortent du coût complet (écran, PDF et présentations). L'AEN du collaborateur reste affiché à titre indicatif.</span>
+          </label>
         </CardContent>
       </Card>
 
@@ -4176,6 +4180,10 @@ function EnergyCard({ energy, setEnergy, reset }: { energy: EnergyParams; setEne
         <NumField label="kWh public €" value={energy.kWhPublic} onChange={(n) => setEnergy({ ...energy, kWhPublic: n })} step={0.01} />
         <NumField label="Mix domicile %" value={energy.mixHomePct} onChange={(n) => setEnergy({ ...energy, mixHomePct: n })} />
         <NumField label="Prix borne domicile HT" value={energy.homeChargerCostHt ?? 1800} onChange={(n) => setEnergy({ ...energy, homeChargerCostHt: n })} />
+        <label className="col-span-full flex items-start gap-2 text-xs cursor-pointer select-none">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1E1E1E]" checked={!!energy.excludeAen} onChange={(ev) => setEnergy({ ...energy, excludeAen: ev.target.checked })} />
+          <span><b>Ne pas compter l'avantage en nature</b> · l'entreprise ne prend pas l'AEN en compte : les charges employeur sur AEN sortent du coût complet (écran, PDF et présentations). L'AEN du collaborateur reste affiché à titre indicatif.</span>
+        </label>
       </CardContent>
     </Card>
   );
@@ -6677,7 +6685,7 @@ function TcoSlide({ vehicles, energy }: { vehicles: SelectedVehicle[]; energy: E
       kmContrat: sv.kmPerYear * duree,
       prixEssenceLitre: energy.fuelPriceL,
       prixKwhDomicile: energy.kWhHome,
-      prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct,
+      prixKwhPublic: energy.kWhPublic, mixDomicilePct: energy.mixHomePct, excludeAen: energy.excludeAen,
       optionsTotalTtc,
       remisePctOverride: sv.discountPct,
       apport: Math.max(0, sv.apport ?? 0),

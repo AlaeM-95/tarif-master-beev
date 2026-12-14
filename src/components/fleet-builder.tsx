@@ -32,7 +32,7 @@ type Line = {
   km: number;
   durationMonths: number;
 };
-type FleetEnergy = { fuelPriceL: number; kWhHome: number; kWhPublic: number; kmPerYear: number; durationYears: number };
+type FleetEnergy = { fuelPriceL: number; kWhHome: number; kWhPublic: number; kmPerYear: number; durationYears: number; excludeAen?: boolean };
 
 /** Petit champ étiqueté pour l'éditeur de véhicule importé. */
 function Fld({ label, children }: { label: string; children: ReactNode }) {
@@ -125,7 +125,7 @@ export function FleetBuilder({
     const duree = durMonths / 12;
     const r = calculateTcoFull(
       v,
-      { dureeAnnees: duree, kmContrat: km * duree, prixEssenceLitre: energy.fuelPriceL, prixKwhDomicile: energy.kWhHome, prixKwhPublic: energy.kWhPublic, optionsTotalTtc: 0, remisePctOverride: v.remise },
+      { dureeAnnees: duree, kmContrat: km * duree, prixEssenceLitre: energy.fuelPriceL, prixKwhDomicile: energy.kWhHome, prixKwhPublic: energy.kWhPublic, excludeAen: energy.excludeAen, optionsTotalTtc: 0, remisePctOverride: v.remise },
       loyer,
     );
     return r.tcoAnnuel;

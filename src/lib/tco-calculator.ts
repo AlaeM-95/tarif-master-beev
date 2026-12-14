@@ -17,6 +17,9 @@ export type TcoContractParams = {
   /** Part de la recharge faite à domicile, en % (0-100) ; le reste est de la recharge
    *  publique. Absent = 85 %. Réglable dans « Paramètres TCO et énergie » (Mix domicile). */
   mixDomicilePct?: number;
+  /** L'entreprise ne compte pas l'avantage en nature dans son coût : les charges
+   *  employeur sur AEN sortent du TCO (l'AEN du collaborateur reste affiché pour info). */
+  excludeAen?: boolean;
   /** Total TTC des options sélectionnées sur le véhicule (sv.options).
    *  Ajouté au prix catalogue avant application de la remise commerciale
    *  pour le calcul AND (base d'amortissement). */
@@ -40,6 +43,8 @@ export type TcoFullResult = {
   /** Base de TVA de tous les montants : "HT" pour un utilitaire (loyer saisi en HT,
    *  énergie ramenée en HT car la TVA est récupérable), "TTC" sinon. */
   basis: "HT" | "TTC";
+  /** true quand les charges employeur sur AEN ne sont pas comptées (case décochée). */
+  aenExclu: boolean;
   /** Prix catalogue TTC du véhicule (sans options). */
   prixCatalogue: number;
   /** Total TTC des options ajoutées. */
@@ -351,7 +356,10 @@ export function calculateTcoFull(v: Vehicle, contract: TcoContractParams, monthl
   const aenAnnuel = aenBrut - aenAbattement;
   const aenMensuel = aenAnnuel / 12;
   const partSalarialeAnnuelle = aenAnnuel * AEN_TAUX_SALARIE;
-  const partEmployeurAnnuelle = aenAnnuel * AEN_TAUX_EMPLOYEUR;
+  // Case « ne pas compter l'avantage en nature » : la part employeur est mise à 0,
+  // donc absente du coût complet et de toutes les lignes « charges sur AEN ».
+  const aenExclu = !!contract.excludeAen;
+  const partEmployeurAnnuelle = aenExclu ? 0 : aenAnnuel * AEN_TAUX_EMPLOYEUR;
   const partSalarialeMensuelle = partSalarialeAnnuelle / 12;
   const partEmployeurMensuelle = partEmployeurAnnuelle / 12;
   const aenEmployeurTotal = partEmployeurAnnuelle * contract.dureeAnnees;
@@ -369,6 +377,7 @@ export function calculateTcoFull(v: Vehicle, contract: TcoContractParams, monthl
 
   return {
     basis: isUtilitaire ? "HT" : "TTC",
+    aenExclu,
     prixCatalogue,
     optionsTotal,
     remiseAmount,

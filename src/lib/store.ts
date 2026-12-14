@@ -17,6 +17,9 @@ export type EnergyParams = {
    *  Réglable par le commercial, contrairement à l'ancien défaut figé repris
    *  du calculateur B2B2E. */
   homeChargerCostHt: number;
+  /** Case cochée : l'entreprise ne compte pas l'avantage en nature, les charges
+   *  employeur sur AEN sortent du calcul TCO. Absent = AEN compté. */
+  excludeAen?: boolean;
 };
 
 export const DEFAULT_ENERGY: EnergyParams = {

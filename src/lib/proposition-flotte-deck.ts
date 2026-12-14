@@ -281,7 +281,7 @@ function groupCard(g: FlotteGroup, i: number): string {
   const rows: Row[] = [
     { k: "Loyers", sub: `loyer mensuel ${txAll([c, b]) === "mixte" ? "HT / TTC" : tx(b)} × durée`, cur: c.r.loyerTotal * q, beev: b.r.loyerTotal * q },
     { k: "Énergie", sub: "carburant / électricité", cur: c.r.coutEnergie * q, beev: b.r.coutEnergie * q },
-    { k: "Fiscalité", sub: "TVS, AND, AEN", cur: fiscal(c) * q, beev: fiscal(b) * q },
+    { k: "Fiscalité", sub: b.r.aenExclu ? "TVS, AND (AEN non compté)" : "TVS, AND, AEN", cur: fiscal(c) * q, beev: fiscal(b) * q },
   ];
   const max = Math.max(...rows.flatMap((r) => [r.cur, r.beev]), 1);
   const bar = (v: number, cls: string) => `<div class="mbar ${cls}" style="width:${Math.max(2, (v / max) * 100)}%"></div>`;
@@ -494,7 +494,7 @@ function annexSlides(ctx: Ctx, a: Totals, start: number, total: number): string[
         ${row("dont TVS", (c) => eur(c.l.r.tvsTotal))}
         ${hasMalus ? row("dont malus", (c) => eur(c.l.r.malusCO2 + c.l.r.malusPoids)) : ""}
         ${row("dont AND (25 %)", (c) => eur(c.l.r.coutFiscalANDTotal))}
-        ${row("dont charges sur AEN", (c) => eur(c.l.r.aenEmployeurTotal))}
+        ${row("dont charges sur AEN", (c) => (c.l.r.aenExclu ? "non compté" : eur(c.l.r.aenEmployeurTotal)))}
         ${row("<b>Fiscalité</b>", (c) => eur(fiscal(c.l)))}
         ${row(`<b>${tcoLabel(csLines)}</b>`, (c) => `<b>${eur(c.l.tco)}</b>${csMixed ? ` ${tx(c.l)}` : ""}`, "tot")}
         ${row("Écart", (c) => (c.ref ? `${signed(c.l.tco - c.ref.tco)} · ${MINUS}${pct(c.ref.tco - c.l.tco, c.ref.tco)} %`.replace(`${MINUS}-`, "+") : "·"))}
@@ -522,7 +522,9 @@ function methodSlide(ctx: Ctx, n: number, t: number, a: Totals, e: EnergyParams)
     ["TVS", "Barème 2026", `sur ${fmt(years, years % 1 ? 1 : 0)} an${years > 1 ? "s" : ""}`, ex.r.tvsTotal],
     ...(ex.r.malusCO2 + ex.r.malusPoids > 0 ? [["Malus", "Barème 2026 (CO2 et poids)", "à l'immatriculation", ex.r.malusCO2 + ex.r.malusPoids] as [string, string, string, number]] : []),
     ["AND", "25 % de (prix − plafond) ÷ 5 ans, chaque année", `${eur(ex.r.coutFiscalANDAnnuel)} × ${fmt(years, years % 1 ? 1 : 0)} ans`, ex.r.coutFiscalANDTotal],
-    ["Charges sur AEN", "Part employeur de l'avantage en nature", `${eur(ex.r.partEmployeurAnnuelle)} × ${fmt(years, years % 1 ? 1 : 0)} ans`, ex.r.aenEmployeurTotal],
+    ex.r.aenExclu
+      ? ["Charges sur AEN", "Non compté : l'entreprise ne prend pas l'avantage en nature en compte", "·", 0]
+      : ["Charges sur AEN", "Part employeur de l'avantage en nature", `${eur(ex.r.partEmployeurAnnuelle)} × ${fmt(years, years % 1 ? 1 : 0)} ans`, ex.r.aenEmployeurTotal],
   ];
   const cards: Array<[string, string, string]> = [
     ["TVS", "0 €", "Électriques exonérés"],
