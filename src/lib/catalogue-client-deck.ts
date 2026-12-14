@@ -16,7 +16,7 @@
 import { analyseSelection, displayName, displayVersion, type TcoLine } from "./catalogue-tco-deck";
 import { AEN_ABATTEMENT_MAX_AN, AEN_TAUX_EMPLOYEUR, AEN_TAUX_SALARIE } from "./tco-calculator";
 import { esc, fontFaceCss, fontToDataUrl, type AuditAssets, type RoobertFonts } from "./audit-conseil";
-import type { Vehicle } from "./catalog";
+import { vatBasisOf, vatBasisOfAll, vatBasisNote, type Vehicle } from "./catalog";
 import type { SelectedVehicle } from "./pdf";
 import type { EnergyParams } from "./store";
 
@@ -258,7 +258,7 @@ function carCard(ctx: Ctx, l: ClientLine, badge: string, compact: boolean, showC
           <div class="pills">${stockPill(v)}${delayPill(v)}${compact ? ecoPill(v) : ""}</div>
           ${compact ? "" : `<div class="pills">${ecoPill(v)}${qty > 1 ? `<span class="pill">${qty} véhicules</span>` : ""}</div>`}
         </div>
-        <div class="cprice"><b>${eur2(l.sv.negotiatedMonthly)}</b><span>TTC / mois</span><em>TCO ${eur(usageMonth(l))} / mois</em>${showContract ? `<small>${esc(contractOf(l))}</small>` : ""}</div>
+        <div class="cprice"><b>${eur2(l.sv.negotiatedMonthly)}</b><span>${vatBasisOf(v)} / mois</span><em>TCO ${eur(usageMonth(l))} ${vatBasisOf(v)} / mois</em>${showContract ? `<small>${esc(contractOf(l))}</small>` : ""}</div>
       </div>
       <div class="cbars">
         <div><div class="cl"><span>Autonomie</span><b>${v.rangeWltp ? `${fmt(v.rangeWltp)} km` : "—"}</b></div><div class="track"><i style="width:${rangeW}%"></i></div></div>
@@ -291,7 +291,7 @@ function rangePages(ctx: Ctx, r: ClientRange, idx: number, start: number): strin
       <p class="lede">${esc(r.text)}${many && r.lines.length > 3 ? " Classés par loyer mensuel." : ""}</p>
       <div class="cars${compact ? " sm" : ""}">${chunk.map((l) => carCard(ctx, l, badgeOf(l), compact, !r.contract)).join("")}</div>
       ${!compact && ctx.cfg.included.trim() ? `<div class="incl ${r.tint}"><b>Inclus dans chaque loyer :</b> ${esc(ctx.cfg.included)}</div>` : ""}
-      ${foot(ctx, start + out.length, `Loyers mensuels TTC${ctx.cfg.show.tco ? " · TCO détaillé dans l'analyse TCO" : ""} · Images non contractuelles`)}`));
+      ${foot(ctx, start + out.length, `${vatBasisNote(chunk.map((l) => l.sv.vehicle)).replace(/^Montants/, "Loyers mensuels")}${ctx.cfg.show.tco ? " · TCO détaillé dans l'analyse TCO" : ""} · Images non contractuelles`)}`));
   }
   return out;
 }
@@ -301,6 +301,7 @@ function comparatifPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>,
   const rows: string[][] = [[]];
   let budget = 0;
   const MAX = 15;
+  const cmpMixed = vatBasisOfAll(a.lines.map((l) => l.sv.vehicle)) === "mixte";
   for (const r of a.ranges) {
     if (budget + 2 > MAX) { rows.push([]); budget = 0; }
     rows[rows.length - 1].push(`<tr class="grp"><td colspan="5"><i class="dot ${r.tint}"></i><b>${esc(r.name)}</b>${r.contract ? ` <span>${esc(r.contract.replace(" · ", " / "))}</span>` : ""}</td></tr>`);
@@ -312,7 +313,7 @@ function comparatifPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>,
       const sub = [kwhOf(v) || displayVersion(v.version ?? "").slice(0, 24)].filter(Boolean).join("");
       rows[rows.length - 1].push(`<tr>
         <td class="m">${img(v.image, "thumb", displayName(v))}<div><b>${esc(shortName(l))} ${esc(displayVersion(v.version ?? "").split(" ").slice(0, 2).join(" "))}</b><small>${esc(sub)} ${ecoPill(v)}</small>${r.contract ? "" : `<small>${esc(contractOf(l))}</small>`}</div></td>
-        <td class="r"><b>${eur2(l.sv.negotiatedMonthly)}</b></td>
+        <td class="r"><b>${eur2(l.sv.negotiatedMonthly)}</b>${cmpMixed ? ` ${vatBasisOf(v)}` : ""}</td>
         <td><span class="rk">${v.rangeWltp ? `${fmt(v.rangeWltp)} km` : "—"}</span><div class="track sm"><i style="width:${w}%"></i></div></td>
         <td class="r">${trunkOf(v)}</td>
         <td>${stockPill(v)}</td>
@@ -330,9 +331,9 @@ function comparatifPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>,
     <div class="kick">Comparatif</div>
     <h2 class="h2">La gamme en un coup d'œil${i > 0 ? " (suite)" : ""}</h2>
     <p class="lede">${a.lines.length} modèle${a.lines.length > 1 ? "s" : ""} par catégorie : ${a.ranges.map((r) => r.name.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " et $1")}.</p>
-    <table class="cmp"><thead><tr><th>Modèle</th><th class="r">Loyer TTC / mois</th><th>Autonomie</th><th class="r">Coffre</th><th>Disponibilité</th></tr></thead><tbody>${rs.join("")}</tbody></table>
+    <table class="cmp"><thead><tr><th>Modèle</th><th class="r">Loyer ${cmpMixed ? "HT / TTC" : vatBasisOfAll(a.lines.map((l) => l.sv.vehicle))} / mois</th><th>Autonomie</th><th class="r">Coffre</th><th>Disponibilité</th></tr></thead><tbody>${rs.join("")}</tbody></table>
     ${i === rows.length - 1 ? `<div class="svc"><div class="svch"><b>Vous roulez, on s'occupe du reste</b><span>Inclus dans tous les loyers</span></div><div class="svcg">${services.map(([t, d, ic, tint]) => `<div><i class="ico ${tint}">${ICONS[ic]}</i><div><b>${t}</b><p>${d}</p></div></div>`).join("")}</div></div>` : ""}
-    ${foot(ctx, start + i, "Loyers mensuels TTC")}`));
+    ${foot(ctx, start + i, vatBasisNote(a.lines.map((l) => l.sv.vehicle)).replace(/^Montants/, "Loyers mensuels"))}`));
 }
 
 function tcoPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>, start: number, e: EnergyParams): string[] {
@@ -344,6 +345,7 @@ function tcoPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>, start:
     const w = (v: number) => `${Math.max(0, (v / maxEmp) * 100)}%`;
     return `<div class="sbar"><i class="s1" style="width:${w(l.r.loyerTotal / l.months)}"></i><i class="s2" style="width:${w(l.r.coutEnergie / l.months)}"></i><i class="s3" style="width:${w(chargesMonth(l))}"></i></div>`;
   };
+  const tcoMixed = vatBasisOfAll(a.lines.map((l) => l.sv.vehicle)) === "mixte";
   const per100 = (l: TcoLine) => (l.kmTotal > 0 ? ((l.r.loyerTotal + l.r.coutEnergie) / l.kmTotal) * 100 : 0);
   // Pagination : 19 lignes sous les cartes « meilleur coût » de la 1re page, 25 ensuite ;
   // les encadrés AEN et borne (≈ 6 lignes) vont sur la dernière page.
@@ -355,7 +357,7 @@ function tcoPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>, start:
   for (const r of a.ranges) {
     if (budget + 2 > cap()) brk();
     used[used.length - 1] = budget + 0.6;
-    rowsAll[rowsAll.length - 1].push(`<tr class="grp"><td colspan="6"><i class="dot ${r.tint}"></i><b>${esc(r.name)}</b> <span>${esc(r.contract ? `${r.contract.replace(" · ", " / ")} · ` : "")}montants TTC par mois</span></td></tr>`);
+    rowsAll[rowsAll.length - 1].push(`<tr class="grp"><td colspan="6"><i class="dot ${r.tint}"></i><b>${esc(r.name)}</b> <span>${esc(r.contract ? `${r.contract.replace(" · ", " / ")} · ` : "")}montants ${(() => { const b = vatBasisOfAll(r.lines.map((l) => l.sv.vehicle)); return b === "mixte" ? "HT (utilitaires) et TTC" : b; })()} par mois</span></td></tr>`);
     budget += 0.6;
     const sorted = [...r.lines].sort((x, y) => employerMonth(x) - employerMonth(y));
     for (const l of sorted) {
@@ -366,10 +368,10 @@ function tcoPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>, start:
       rowsAll[rowsAll.length - 1].push(`<tr class="${isBest ? "best" : ""}">
         <td class="m"><b>${esc(shortName(l))}</b> ${v.energy === "Électrique" ? (isEco(v) ? `<span class="pill eco">Éco</span>` : `<span class="pill noeco">Non éco</span>`) : ""}<small>${v.consumption ? `${fmt(v.consumption, 1)} kWh · ` : ""}${fmt(per100(l), 2)} € / 100 km${r.contract ? "" : ` · ${esc(contractOf(l))}`}</small></td>
         <td>${bar(l)}</td>
-        <td class="r"><b>${eur(usageMonth(l))}</b><small>${eur(l.r.loyerTotal + l.r.coutEnergie)} sur ${l.months} mois</small></td>
+        <td class="r"><b>${eur(usageMonth(l))}</b>${tcoMixed ? ` ${vatBasisOf(v)}` : ""}<small>${eur(l.r.loyerTotal + l.r.coutEnergie)} sur ${l.months} mois</small></td>
         <td class="r">${eur(l.r.aenMensuel)}</td>
         <td class="r"><span class="sal${l.r.aenMensuel > 200 ? " hi" : ""}">${eur(l.r.partSalarialeMensuelle)}</span></td>
-        <td class="r"><b class="big">${eur(employerMonth(l))}</b><small>dont charges ${eur(chargesMonth(l))}${andTag}</small></td>
+        <td class="r"><b class="big">${eur(employerMonth(l))}</b>${tcoMixed ? ` ${vatBasisOf(v)}` : ""}<small>dont charges ${eur(chargesMonth(l))}${andTag}</small></td>
       </tr>`);
       budget += 1;
       used[used.length - 1] = budget;
@@ -396,9 +398,9 @@ function tcoPages(ctx: Ctx, a: ReturnType<typeof analyseCatalogueClient>, start:
         <div class="tags"><span>* Part salarié : ${Math.round(AEN_TAUX_SALARIE * 100)} % de l'AEN, à titre indicatif, hors coût employeur</span><span>Charges employeur : ${Math.round(AEN_TAUX_EMPLOYEUR * 100)} %</span><span>Électricité employeur exclue</span><span>AND : 25 % de la réintégration fiscale</span></div></div>
       ${c.borne.enabled ? `<div class="hb"><div class="hbh"><i class="ico blue">${ICONS.bolt}</i><b>Avec une borne à domicile</b></div><p>Recharge ${c.homeMixPct} % domicile, ${100 - c.homeMixPct} % itinérance</p>
         <div class="hbp"><span>Prix moyen</span><div><s>${fmt(p, 2)} €/kWh</s> → <b>${fmt(avg, 2)} €/kWh</b></div></div>
-        ${exL ? `<div class="hbx"><div><span>${esc(shortName(exL))} : énergie</span><p>${eur(exE)} → ${eur(exB)} TTC / mois</p></div><b>${exB < exE ? "−" : "+"}${eur(Math.abs(exE - exB))}</b></div>` : ""}</div>` : ""}
+        ${exL ? `<div class="hbx"><div><span>${esc(shortName(exL))} : énergie</span><p>${eur(exE)} → ${eur(exB)} ${vatBasisOf(exL.sv.vehicle)} / mois</p></div><b>${exB < exE ? "−" : "+"}${eur(Math.abs(exE - exB))}</b></div>` : ""}</div>` : ""}
     </div>` : ""}
-    ${foot(ctx, start + i, `Montants TTC · Simulation, calculateur TCO Beev, règles fiscales ${new Date().getFullYear()}`)}`));
+    ${foot(ctx, start + i, `${vatBasisNote(a.lines.map((l) => l.sv.vehicle))} · Simulation, calculateur TCO Beev, règles fiscales ${new Date().getFullYear()}`)}`));
 }
 
 function bornePage(ctx: Ctx, n: number): string {

@@ -266,6 +266,26 @@ export function isUtilitaireCategory(category: string | undefined | null): boole
   return (category ?? "").trim().toLowerCase() === "utilitaire";
 }
 
+// Base de TVA des montants d'un véhicule : un utilitaire est chiffré en HT (prix,
+// loyer et TCO, TVA récupérable), un véhicule particulier en TTC. Quand une
+// comparaison mélange les deux, chaque montant doit porter sa mention.
+export type VatBasis = "HT" | "TTC";
+export function vatBasisOf(v: { category?: string | null } | null | undefined): VatBasis {
+  return isUtilitaireCategory(v?.category) ? "HT" : "TTC";
+}
+/** Base commune d'un ensemble de véhicules : "HT", "TTC" ou "mixte". */
+export function vatBasisOfAll(vs: Array<{ category?: string | null }>): VatBasis | "mixte" {
+  const set = new Set(vs.map(vatBasisOf));
+  if (set.size > 1) return "mixte";
+  return set.has("HT") ? "HT" : "TTC";
+}
+/** Mention de bas de page : « Montants TTC », « Montants HT » ou la distinction des deux. */
+export function vatBasisNote(vs: Array<{ category?: string | null }>): string {
+  const b = vatBasisOfAll(vs);
+  if (b === "mixte") return "Utilitaires en HT (TVA récupérable), véhicules particuliers en TTC";
+  return b === "HT" ? "Montants HT (utilitaires, TVA récupérable)" : "Montants TTC";
+}
+
 // Regroupe les nombreuses valeurs libres de `category` (Citadine, Compacte,
 // Berline, SUV, SUV Coupé, Break, Utilitaire, texte libre...) en quelques
 // familles lisibles pour segmenter le catalogue, sans imposer une liste

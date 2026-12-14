@@ -3924,7 +3924,7 @@ function TcoCalculator({
                         <td className="py-2 px-2 text-right">{r.energy100.toFixed(2)} €</td>
                         <td className={`py-2 px-2 text-right font-semibold ${isCheapest ? "text-[#35DA76]" : ""}`}>{r.tco100.toFixed(2)} €</td>
                         <td className="py-2 px-2 text-right">{fmtEur(r.monthlyTco)}</td>
-                        <td className="py-2 px-2 text-right font-semibold">{fmtEur(r.totalContract)}</td>
+                        <td className="py-2 px-2 text-right font-semibold">{fmtEur(r.totalContract)} <span className={`text-[10px] font-normal ${r.full.basis === "HT" ? "text-[#B45309]" : "text-muted-foreground"}`}>{r.full.basis}</span></td>
                       </tr>
                     );
                   })}
@@ -3938,7 +3938,12 @@ function TcoCalculator({
                 {tcoRows.find((r) => r.key === cheapestId)?.sv.vehicle.brand}{" "}
                 {tcoRows.find((r) => r.key === cheapestId)?.sv.vehicle.model}
                 {" "}offre le meilleur coût total de possession sur cette sélection, soit{" "}
-                <strong>{tcoRows.find((r) => r.key === cheapestId)?.tco100.toFixed(2)} € / 100 km</strong>.
+                <strong>{tcoRows.find((r) => r.key === cheapestId)?.tco100.toFixed(2)} € {tcoRows.find((r) => r.key === cheapestId)?.full.basis} / 100 km</strong>.
+              </div>
+            )}
+            {new Set(tcoRows.map((r) => r.full.basis)).size > 1 && (
+              <div className="mt-2 rounded-md bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900">
+                <strong>Attention, HT et TTC :</strong> les utilitaires sont chiffrés en HT (loyer HT, énergie ramenée en HT, TVA récupérable), les véhicules particuliers en TTC. Les montants de ce tableau ne sont donc pas sur la même base.
               </div>
             )}
           </CardContent>

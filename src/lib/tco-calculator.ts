@@ -37,6 +37,9 @@ export type TcoContractParams = {
 
 // ---- Résultat enrichi du calcul TCO ----
 export type TcoFullResult = {
+  /** Base de TVA de tous les montants : "HT" pour un utilitaire (loyer saisi en HT,
+   *  énergie ramenée en HT car la TVA est récupérable), "TTC" sinon. */
+  basis: "HT" | "TTC";
   /** Prix catalogue TTC du véhicule (sans options). */
   prixCatalogue: number;
   /** Total TTC des options ajoutées. */
@@ -277,8 +280,11 @@ export function calculateTcoFull(v: Vehicle, contract: TcoContractParams, monthl
   const prixEssence = contract.prixEssenceLitre ?? DEFAULT_COUT_ESSENCE_LITRE;
   const prixKwhDom = contract.prixKwhDomicile ?? DEFAULT_COUT_KWH_DOMICILE;
   const prixKwhPub = contract.prixKwhPublic ?? DEFAULT_COUT_KWH_PUBLIC;
-  const coutEnergie = calculateCoutEnergie(v, contract.kmContrat, prixEssence, prixKwhDom, prixKwhPub,
+  // Les prix de l'énergie sont TTC. Un utilitaire est chiffré en HT (son loyer est
+  // saisi en HT) : l'énergie est ramenée en HT pour que le TCO reste homogène.
+  const coutEnergieTtc = calculateCoutEnergie(v, contract.kmContrat, prixEssence, prixKwhDom, prixKwhPub,
     Number.isFinite(contract.mixDomicilePct) ? contract.mixDomicilePct : 85);
+  const coutEnergie = isUtilitaireCategory(v.category) ? coutEnergieTtc / 1.2 : coutEnergieTtc;
   // Véhicules utilitaires (N1/CTTE) : exonérés de TVS et de malus CO2/poids,
   // contrairement aux véhicules particuliers (VP). Ne pas les calculer plutôt
   // que les calculer puis les masquer à l'affichage : ils ne doivent entrer
@@ -362,6 +368,7 @@ export function calculateTcoFull(v: Vehicle, contract: TcoContractParams, monthl
   const tcoEmployeurComplet = tcoTotal + coutFiscalANDTotal + aenEmployeurTotal;
 
   return {
+    basis: isUtilitaire ? "HT" : "TTC",
     prixCatalogue,
     optionsTotal,
     remiseAmount,

@@ -17,7 +17,7 @@
 // = loyers + énergie + TVS + malus + AND (impôt) + AEN employeur.
 
 import { calculateTcoFull, type TcoFullResult } from "./tco-calculator";
-import { MANDATORY_SERVICES, type Vehicle } from "./catalog";
+import { MANDATORY_SERVICES, vatBasisOf, vatBasisOfAll, vatBasisNote, type Vehicle } from "./catalog";
 import { vehicleGroups } from "./comparison-groups";
 import { esc, nbsp, fontFaceCss, fontToDataUrl, type AuditAssets, type RoobertFonts } from "./audit-conseil";
 import type { SelectedVehicle } from "./pdf";
@@ -304,7 +304,7 @@ function lightFrame(ctx: Ctx, n: number, total: number, inner: string): string {
 
 function chipsHtml(c: ModelCard): string {
   return c.configs
-    .map((k, i) => `<div class="chip ${i === 0 ? "c1" : "c2"}"><span class="chip-k">${monthsTxt(k.months)}\u00A0·\u00A0${kmTxt(k.kmTotal)}</span><span class="chip-p">${eur(k.monthly)}</span><span class="chip-u">TTC\u00A0/\u00A0mois</span></div>`)
+    .map((k, i) => `<div class="chip ${i === 0 ? "c1" : "c2"}"><span class="chip-k">${monthsTxt(k.months)}\u00A0·\u00A0${kmTxt(k.kmTotal)}</span><span class="chip-p">${eur(k.monthly)}</span><span class="chip-u">${vatBasisOf(c.rep.sv.vehicle)}\u00A0/\u00A0mois</span></div>`)
     .join("");
 }
 
@@ -370,6 +370,8 @@ type MatrixCol = { key: string; label: string; sub: string };
 function matrixSlides(ctx: Ctx, groups: Group[], startN: number, total: number, fine: string, order: string[]): string[] {
   const hasCur = groups.some((g) => g.cur);
   const modelKey = modelKeyOf;
+  const mixed = vatBasisOfAll(groups.flatMap((g) => [...(g.cur ? [g.cur] : []), ...g.props]).map((l) => l.sv.vehicle)) === "mixte";
+  const tx = (l: TcoLine) => (mixed ? `<span class="mmo"> ${vatBasisOf(l.sv.vehicle)}</span>` : "");
   const cols: MatrixCol[] = [];
   for (const g of groups) for (const p of g.props) {
     const k = modelKey(p);
@@ -393,7 +395,7 @@ function matrixSlides(ctx: Ctx, groups: Group[], startN: number, total: number, 
       const head = `<div class="mh"></div>${hasCur ? `<div class="mh">Aujourd'hui</div>` : ""}${cs.map((c) => `<div class="mh">${esc(c.label)}${showVer(c) && c.sub ? `<span class="mh-v">${esc(c.sub)}</span>` : ""}</div>`).join("")}`;
       const body = rows.map((g) => {
         const cur = g.cur
-          ? `<div class="mcell cur"><span class="mnm">${esc(g.cur.name)}<span class="mmo"> \u00B7 ${monthsTxt(g.cur.months)}</span></span><span class="mpr">${eur(g.cur.totalMois)}</span></div>`
+          ? `<div class="mcell cur"><span class="mnm">${esc(g.cur.name)}<span class="mmo"> \u00B7 ${monthsTxt(g.cur.months)}</span></span><span class="mpr">${eur(g.cur.totalMois)}${tx(g.cur)}</span></div>`
           : `<div class="mcell empty">${MINUS}</div>`;
         const cells = cs.map((c) => {
           const p = g.props.filter((x) => modelKey(x) === c.key).sort((a, b) => a.totalMois - b.totalMois)[0];
@@ -403,7 +405,7 @@ function matrixSlides(ctx: Ctx, groups: Group[], startN: number, total: number, 
             const d = Math.round(p.totalMois) - Math.round(g.cur.totalMois);
             delta = `<span class="delta ${d > 0 ? "up" : ""}">${d > 0 ? "+" : MINUS}${eur(Math.abs(d))} / mois</span>`;
           }
-          return `<div class="mcell"><span class="mmo">${monthsTxt(p.months)}</span><span class="mpr">${eur(p.totalMois)}</span>${delta}</div>`;
+          return `<div class="mcell"><span class="mmo">${monthsTxt(p.months)}</span><span class="mpr">${eur(p.totalMois)}${tx(p)}</span>${delta}</div>`;
         }).join("");
         return `<div class="mlabel">${esc(g.name)}</div>${hasCur ? cur : ""}${cells}`;
       }).join("");
@@ -414,7 +416,7 @@ function matrixSlides(ctx: Ctx, groups: Group[], startN: number, total: number, 
         <h2 class="t">Chaque mois, par véhicule, tout compris.</h2>
         <p class="lede">Tout compris = <b>loyer</b> + <b>carburant ou électricité</b> + <b>taxes et charges</b> (TVS, malus, avantage en nature).</p>
         <div class="matrix" style="grid-template-columns:${tpl}">${head}${body}</div>
-        <p class="fine">${fine}</p>`));
+        <p class="fine">${mixed ? "<b>Attention, HT et TTC :</b> utilitaires chiffrés en HT (TVA récupérable), véhicules particuliers en TTC. " : ""}${fine}</p>`));
     }
   }
   return pages;
@@ -552,7 +554,7 @@ export function buildCatalogueTcoHtml(input: CatalogueTcoInput, fonts?: RoobertF
     : [];
   const inclus = props.length ? `Inclus dans chaque loyer : <b>${[...mandatory, ...common.map((s) => s.toLowerCase())].map(esc).join("</b> · <b>")}</b>` : "";
 
-  const footerNote = `${input.clientName || "Beev"} · Analyse TCO · ${cfg.dateLabel} · Loyers TTC${uniformKm ? ` · ${kmTxt(kms[0])}` : ""} · maintenance, assistance 24/24 et garantie perte financière inclus`;
+  const footerNote = `${input.clientName || "Beev"} · Analyse TCO · ${cfg.dateLabel} · ${vatBasisNote(lines.map((l) => l.sv.vehicle))}${uniformKm ? ` · ${kmTxt(kms[0])}` : ""} · maintenance, assistance 24/24 et garantie perte financière inclus`;
   const ctx: Ctx = { cfg, assets, clientName: input.clientName, footerNote };
 
   const builders: Array<(n: number, total: number) => string> = [() => coverSlide(ctx)];

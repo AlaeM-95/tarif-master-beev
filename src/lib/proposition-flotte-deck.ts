@@ -17,11 +17,12 @@
 //
 // L'offre borne est facultative ; quand elle est cochée « comptée dans l'économie », son
 // coût (forfait de pose + supervision sur la durée) est ajouté une seule fois au total
-// « avec Beev ». Borne et supervision sont en HT (TVA récupérable), les loyers en TTC.
+// « avec Beev ». Borne et supervision sont en HT (TVA récupérable), les loyers en TTC
+// (en HT pour les utilitaires : chaque montant porte alors sa base, voir tx()).
 
 import { analyseSelection, buildGroups, displayName, type TcoLine } from "./catalogue-tco-deck";
 import { esc, nbsp, fontFaceCss, fontToDataUrl, type AuditAssets, type RoobertFonts } from "./audit-conseil";
-import type { Vehicle } from "./catalog";
+import { vatBasisOf, vatBasisOfAll, vatBasisNote, type Vehicle } from "./catalog";
 import type { SelectedVehicle } from "./pdf";
 import type { EnergyParams } from "./store";
 
@@ -174,6 +175,15 @@ const photo = (v: { image?: string; brand: string; model: string }, cls: string)
     : `<div class="${cls} noimg"></div>`;
 
 const isEv = (v: Vehicle) => v.energy === "Électrique";
+/** « HT » pour un utilitaire, « TTC » sinon : chaque montant porte sa base. */
+const tx = (l: TcoLine) => vatBasisOf(l.sv.vehicle);
+/** Base commune d'un ensemble de lignes (« HT », « TTC » ou « mixte »). */
+const txAll = (ls: TcoLine[]) => vatBasisOfAll(ls.map((l) => l.sv.vehicle));
+/** Mention de pied de page selon les véhicules présents. */
+const txNote = (ls: TcoLine[]) => vatBasisNote(ls.map((l) => l.sv.vehicle));
+/** « Coût complet TTC » / « HT » ; en cas de mélange, « Coût complet (HT / TTC) ». */
+const tcoLabel = (ls: TcoLine[]) => { const b = txAll(ls); return b === "mixte" ? "Coût complet (HT / TTC)" : `Coût complet ${b}`; };
+const MIXED_WARN = `<div class="vatwarn"><b>HT et TTC</b> Les utilitaires sont chiffrés en HT (TVA récupérable), les véhicules particuliers en TTC. Les écarts affichés comparent ces deux bases.</div>`;
 const nameOf = (l: TcoLine) => displayName(l.sv.vehicle);
 const fiscal = (l: TcoLine) => l.tco - l.r.loyerTotal - l.r.coutEnergie;
 const kmAn = (l: TcoLine) => Math.round(l.sv.kmPerYear || 0);
@@ -247,7 +257,9 @@ function essentialSlide(ctx: Ctx, n: number, t: number, a: Totals): string {
   ].join("");
   const perMonth = a.months > 0 ? Math.round(a.saving / a.months / 50) * 50 : 0;
   const lower = a.saving >= 0;
-  return frame(ctx, n, t, "Synthèse", `Montants TTC arrondis${b.enabled && b.inSavings ? " · borne et supervision HT (TVA récupérable)" : ""}`, `
+  const allLines = [...props, ...curs];
+  const essB = txAll(allLines);
+  return frame(ctx, n, t, "Synthèse", `${txNote(allLines)}, arrondis${b.enabled && b.inSavings ? " · borne et supervision HT (TVA récupérable)" : ""}`, `
     <div class="kicker">L'essentiel</div>
     <h2>${lower ? `Avec Beev, votre flotte coûte<br/>${pct(a.saving, a.today)} % de moins` : "Avec Beev, le coût complet de votre flotte"}</h2>
     <p class="lede">Même usage, même kilométrage. Coût complet employeur sur la durée des contrats : loyers, énergie, fiscalité${b.enabled && b.inSavings ? " et recharge à domicile" : ""}.</p>
@@ -257,8 +269,9 @@ function essentialSlide(ctx: Ctx, n: number, t: number, a: Totals): string {
         <div class="brow"><div class="bl" style="width:${Math.max(wBeev, 30)}%"><span>Avec Beev</span><b>${eur(a.beev)}</b></div>
           <div class="bar-wrap"><div class="bar rose" style="width:${wBeev}%"></div>${lower ? `<div class="bar gap" style="width:${100 - wBeev}%"><b>${signed(-a.saving)}</b></div>` : ""}</div></div>
       </div>
-      <div class="savebox"><span>${lower ? "Économie totale" : "Écart total"}</span><b>${eur(Math.abs(a.saving))}</b><p>sur la durée des contrats${perMonth > 0 ? `, soit environ ${eur(perMonth)} TTC par mois` : ""}</p></div>
+      <div class="savebox"><span>${lower ? "Économie totale" : "Écart total"}</span><b>${eur(Math.abs(a.saving))}</b><p>sur la durée des contrats${perMonth > 0 ? `, soit environ ${eur(perMonth)}${essB === "mixte" ? "" : ` ${essB}`} par mois` : ""}</p></div>
     </div>
+    ${essB === "mixte" ? MIXED_WARN : ""}
     <div class="facts">${facts}</div>`);
 }
 
@@ -266,7 +279,7 @@ type Row = { k: string; sub: string; cur: number; beev: number };
 function groupCard(g: FlotteGroup, i: number): string {
   const c = g.cur!, b = g.best, q = g.qty;
   const rows: Row[] = [
-    { k: "Loyers", sub: "loyer mensuel TTC × durée", cur: c.r.loyerTotal * q, beev: b.r.loyerTotal * q },
+    { k: "Loyers", sub: `loyer mensuel ${txAll([c, b]) === "mixte" ? "HT / TTC" : tx(b)} × durée`, cur: c.r.loyerTotal * q, beev: b.r.loyerTotal * q },
     { k: "Énergie", sub: "carburant / électricité", cur: c.r.coutEnergie * q, beev: b.r.coutEnergie * q },
     { k: "Fiscalité", sub: "TVS, AND, AEN", cur: fiscal(c) * q, beev: fiscal(b) * q },
   ];
@@ -277,11 +290,11 @@ function groupCard(g: FlotteGroup, i: number): string {
     <div class="gk">Groupe ${i + 1} · ${q} véhicule${q > 1 ? "s" : ""}</div>
     <div class="gt">${esc(nameOf(c))} → ${esc(nameOf(b))}</div>
     <div class="gloyer"><span class="lk">Loyer</span>
-      <div><b>${eur2(c.sv.negotiatedMonthly || 0)}</b> TTC / mois<small>${esc(contractTxt(c))}</small></div><i>→</i>
-      <div><b>${eur2(b.sv.negotiatedMonthly)}</b> TTC / mois<small>${esc(contractTxt(b))}</small></div></div>
+      <div><b>${eur2(c.sv.negotiatedMonthly || 0)}</b> ${tx(c)} / mois<small>${esc(contractTxt(c))}</small></div><i>→</i>
+      <div><b>${eur2(b.sv.negotiatedMonthly)}</b> ${tx(b)} / mois<small>${esc(contractTxt(b))}</small></div></div>
     <table class="gt2"><thead><tr><th></th><th>Aujourd'hui</th><th>Avec Beev</th><th class="r">Écart</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td><b>${r.k}</b><small>${r.sub}</small></td><td>${eur(r.cur)}${bar(r.cur, "dark")}</td><td>${eur(r.beev)}${bar(r.beev, "rose")}</td><td class="r">${delta(r.beev - r.cur)}</td></tr>`).join("")}
-      <tr class="tot"><td><b>Coût complet TTC</b></td><td><b>${eur(g.today)}</b></td><td><b>${eur(g.beev)}</b></td><td class="r"><span class="dpill total">${signed(g.beev - g.today)}</span></td></tr>
+      <tr class="tot"><td><b>${tcoLabel([c, b])}</b></td><td><b>${eur(g.today)}</b>${txAll([c, b]) === "mixte" ? ` ${tx(c)}` : ""}</td><td><b>${eur(g.beev)}</b>${txAll([c, b]) === "mixte" ? ` ${tx(b)}` : ""}</td><td class="r"><span class="dpill total">${signed(g.beev - g.today)}</span></td></tr>
     </tbody></table>
   </div>`;
 }
@@ -296,14 +309,16 @@ function originSlides(ctx: Ctx, a: Totals, start: number, total: number): string
     const ex = a.compared[0];
     const totalLabel = [...a.compared.map((_, k) => `groupe ${k + 1}`), ...(a.borne.total > 0 ? ["borne"] : [])].join(" + ");
     const bottom = last ? `<div class="obottom">
-      <div><b>Loyers, comment ils sont calculés</b><p>Loyer mensuel TTC × durée du contrat.<br/>${esc(nameOf(ex.cur!))} : ${eur2(ex.cur!.sv.negotiatedMonthly || 0)} TTC × ${ex.cur!.months} mois.<br/>${esc(nameOf(ex.best))} : ${eur2(ex.best.sv.negotiatedMonthly)} TTC × ${ex.best.months} mois.</p></div>
+      <div><b>Loyers, comment ils sont calculés</b><p>Loyer mensuel × durée du contrat.<br/>${esc(nameOf(ex.cur!))} : ${eur2(ex.cur!.sv.negotiatedMonthly || 0)} ${tx(ex.cur!)} × ${ex.cur!.months} mois.<br/>${esc(nameOf(ex.best))} : ${eur2(ex.best.sv.negotiatedMonthly)} ${tx(ex.best)} × ${ex.best.months} mois.</p></div>
       ${a.borne.total > 0 ? `<div><b>Borne à domicile, commune à la flotte</b><p>Forfait de pose et ${esc(b.supervisionName)} : +${eur(a.borne.total)}, ajoutés une seule fois.</p></div>` : "<div></div>"}
       <div class="obox"><span>${esc(cap1(totalLabel))}</span><b>${signed(-a.saving)}</b></div>
     </div>` : "";
-    out.push(frame(ctx, start + out.length, total, "Synthèse", "Montants TTC", `
+    const chunkLines = chunk.flatMap((g) => [g.cur!, g.best]);
+    out.push(frame(ctx, start + out.length, total, "Synthèse", txNote(chunkLines), `
       <div class="kicker">D'où vient l'économie</div>
       <h2 class="one">${esc(originTitle(a))}</h2>
       <div class="ogrid${chunk.length === 1 ? " single" : ""}">${chunk.map((g, k) => groupCard(g, i + k)).join("")}</div>
+      ${txAll(chunkLines) === "mixte" ? MIXED_WARN : ""}
       ${bottom}`));
   }
   return out;
@@ -355,33 +370,37 @@ function vehicleSlide(ctx: Ctx, n: number, t: number, g: FlotteGroup, idx: numbe
     ...g.alts.map((l) => ({ l, label: "Alternative", cls: "" })),
   ];
   const max = Math.max(...rowsL.map((r) => r.l.tco), 1);
+  const slideLines = rowsL.map((r) => r.l);
+  const mixed = txAll(slideLines) === "mixte";
   const sub = (l: TcoLine) => (isEv(l.sv.vehicle) && l.sv.vehicle.rangeWltp > 0 ? `${fmt(l.sv.vehicle.rangeWltp)} km d'autonomie` : `${l.months} mois`);
   const right = (l: TcoLine) => {
+    const amt = `<b>${eur(l.tco * g.qty)}${mixed ? `<em class="tx">${tx(l)}</em>` : ""}</b>`;
     if (!g.cur) {
-      if (l === g.best) return `<b>${eur(l.tco * g.qty)}</b><span class="ref">meilleur coût</span>`;
-      return `<b>${eur(l.tco * g.qty)}</b><span class="dpill outline">${signed((l.tco - g.best.tco) * g.qty)}</span>`;
+      if (l === g.best) return `${amt}<span class="ref">meilleur coût</span>`;
+      return `${amt}<span class="dpill outline">${signed((l.tco - g.best.tco) * g.qty)}</span>`;
     }
-    if (l === g.cur) return `<b>${eur(l.tco * g.qty)}</b><span class="ref">référence</span>`;
+    if (l === g.cur) return `${amt}<span class="ref">référence</span>`;
     const d = (l.tco - g.cur.tco) * g.qty;
-    return `<b>${eur(l.tco * g.qty)}</b><span class="dpill ${l === g.best ? "neg" : "outline"}">${signed(d)}</span>`;
+    return `${amt}<span class="dpill ${l === g.best ? "neg" : "outline"}">${signed(d)}</span>`;
   };
   const rows = rowsL.map(({ l, label, cls }) => `<div class="vrow ${cls}">
       ${photo(l.sv.vehicle, "vph")}
-      <div class="vinfo"><span>${label}</span><b>${esc(nameOf(l))}</b><div class="ppill"><b>${eur2(l.sv.negotiatedMonthly || 0)}</b> TTC / mois</div><small>${esc(sub(l))}</small></div>
+      <div class="vinfo"><span>${label}</span><b>${esc(nameOf(l))}</b><div class="ppill"><b>${eur2(l.sv.negotiatedMonthly || 0)}</b> ${tx(l)} / mois</div><small>${esc(sub(l))}</small></div>
       ${stackBar(l, max)}
       <div class="vright">${right(l)}</div>
     </div>`).join("");
   const title = g.cur
-    ? `${nameOf(g.best)} : ${eur(Math.max(0, g.saving))} économisés, soit ${MINUS}${pct(g.saving, g.today)} %`
-    : rowsL.length > 1 ? `${nameOf(g.best)} : le coût complet le plus bas, ${eur(g.beev)}` : `${nameOf(g.best)} : ${eur(g.beev)} de coût complet`;
+    ? `${nameOf(g.best)} : ${eur(Math.max(0, g.saving))}${mixed ? "" : ` ${tx(g.best)}`} économisés, soit ${MINUS}${pct(g.saving, g.today)} %`
+    : rowsL.length > 1 ? `${nameOf(g.best)} : le coût complet le plus bas, ${eur(g.beev)} ${tx(g.best)}` : `${nameOf(g.best)} : ${eur(g.beev)} ${tx(g.best)} de coût complet`;
   const kicker = g.cur
     ? `Véhicule ${idx + 1} sur ${count} · remplace ${nameOf(g.cur)}`
     : `${count > 1 ? `Groupe ${idx + 1} sur ${count}` : "Votre sélection"}${g.name && g.name !== "Votre flotte" ? ` · ${g.name}` : ""}`;
-  return frame(ctx, n, t, "Véhicules", "Montants TTC · détail chiffré en annexe", `
+  return frame(ctx, n, t, "Véhicules", `${txNote(slideLines)} · détail chiffré en annexe`, `
     <div class="kicker">${esc(kicker)}</div>
     <h2 class="one">${esc(title)}</h2>
     <div class="legend"><b>Coût complet sur la durée du contrat</b><i class="s1"></i>Loyers<i class="s2"></i>Énergie<i class="s3"></i>Fiscalité</div>
     <div class="vrows n${rowsL.length}">${rows}</div>
+    ${mixed ? MIXED_WARN : ""}
     ${g.cur && g.saving > 0 ? `<div class="exs">${explain(g).join("")}</div>` : ""}`);
 }
 
@@ -389,7 +408,9 @@ function rechargeSlide(ctx: Ctx, n: number, t: number, a: Totals): string {
   const b = ctx.cfg.borne;
   const line = b.lines[b.lineIndex] ?? b.lines[0];
   const counted = b.inSavings && a.compared.length > 0;
-  return frame(ctx, n, t, "Recharge", "Loyers TTC · borne et supervision HT, TVA récupérable", `
+  const allL = a.groups.flatMap((g) => [...(g.cur ? [g.cur] : []), g.best]);
+  const rb = txAll(allL);
+  return frame(ctx, n, t, "Recharge", `${rb === "mixte" ? "Loyers HT (utilitaires) et TTC" : `Loyers ${rb}`} · borne et supervision HT, TVA récupérable`, `
     <div class="kicker">Recharge à domicile</div>
     <h2 class="one">Une borne posée au forfait et une supervision sans matériel${counted ? ",<br/>déjà comptées dans l'économie" : ""}</h2>
     <div class="rgrid">
@@ -458,12 +479,15 @@ function annexSlides(ctx: Ctx, a: Totals, start: number, total: number): string[
     const short = (l: TcoLine) => displayName({ brand: "", model: l.sv.vehicle.model }).trim() || nameOf(l);
     const row = (k: string, f: (c: Col) => string, cls = "") => `<tr class="${cls}"><th>${k}</th>${cs.map((c) => `<td class="${c.hl ? "hl" : ""}">${f(c)}</td>`).join("")}</tr>`;
     const hasMalus = cs.some((c) => c.l.r.malusCO2 + c.l.r.malusPoids > 0);
-    out.push(frame(ctx, start + out.length, total, "Annexes", "Montants TTC · hors borne et supervision", `
+    const csLines = cs.map((c) => c.l);
+    const csMixed = txAll(csLines) === "mixte";
+    out.push(frame(ctx, start + out.length, total, "Annexes", `${txNote(csLines)} · hors borne et supervision`, `
       <div class="kicker">Annexe · Détail chiffré</div>
       <h2 class="one">Tous les chiffres, véhicule par véhicule</h2>
       <table class="annex"><thead><tr><th></th>${cs.map((c) => `<th class="${c.hl ? "hl" : ""}"><b>${esc(short(c.l))}</b><span>${esc(c.role)}</span></th>`).join("")}</tr></thead><tbody>
         ${row("Version", (c) => esc(c.l.version || "—"))}
-        ${row("Loyer mensuel TTC", (c) => eur2(c.l.sv.negotiatedMonthly || 0))}
+        ${row("Base TVA", (c) => tx(c.l))}
+        ${row(csMixed ? "Loyer mensuel" : `Loyer mensuel ${txAll(csLines)}`, (c) => eur2(c.l.sv.negotiatedMonthly || 0))}
         ${row("Durée · km/an", (c) => `${c.l.months} m · ${fmt(kmAn(c.l))}`)}
         ${row("<b>Loyers</b>", (c) => eur(c.l.r.loyerTotal))}
         ${row("<b>Énergie</b>", (c) => eur(c.l.r.coutEnergie))}
@@ -472,11 +496,12 @@ function annexSlides(ctx: Ctx, a: Totals, start: number, total: number): string[
         ${row("dont AND (25 %)", (c) => eur(c.l.r.coutFiscalANDTotal))}
         ${row("dont charges sur AEN", (c) => eur(c.l.r.aenEmployeurTotal))}
         ${row("<b>Fiscalité</b>", (c) => eur(fiscal(c.l)))}
-        ${row("<b>Coût complet TTC</b>", (c) => `<b>${eur(c.l.tco)}</b>`, "tot")}
+        ${row(`<b>${tcoLabel(csLines)}</b>`, (c) => `<b>${eur(c.l.tco)}</b>${csMixed ? ` ${tx(c.l)}` : ""}`, "tot")}
         ${row("Écart", (c) => (c.ref ? `${signed(c.l.tco - c.ref.tco)} · ${MINUS}${pct(c.ref.tco - c.l.tco, c.ref.tco)} %`.replace(`${MINUS}-`, "+") : "·"))}
         ${row("Autonomie WLTP", (c) => (c.l.sv.vehicle.rangeWltp > 0 ? `${fmt(c.l.sv.vehicle.rangeWltp)} km` : "·"))}
         ${row("AEN collaborateur / mois", (c) => eur(c.l.r.aenMensuel))}
-      </tbody></table>`));
+      </tbody></table>
+      ${csMixed ? MIXED_WARN : ""}`));
   }
   return out;
 }
@@ -492,8 +517,8 @@ function methodSlide(ctx: Ctx, n: number, t: number, a: Totals, e: EnergyParams)
     ? `Consommation × km × prix (${fmt(e.mixHomePct)} % domicile, ${fmt(100 - e.mixHomePct)} % public)`
     : `Consommation × km × prix du carburant (${fmt(e.fuelPriceL, 2)} €/L)`;
   const rows: Array<[string, string, string, number]> = [
-    ["Loyers", "Loyer mensuel TTC × nombre de mois", `${eur(ex.sv.negotiatedMonthly || 0)} TTC × ${ex.months} mois`, ex.r.loyerTotal],
-    ["Énergie", eneRule, `${fmt(conso || 0, 1)} ${isEv(v) ? "kWh" : "L"}/100 km × ${fmt(km)} km`, ex.r.coutEnergie],
+    ["Loyers", `Loyer mensuel ${tx(ex)} × nombre de mois`, `${eur(ex.sv.negotiatedMonthly || 0)} ${tx(ex)} × ${ex.months} mois`, ex.r.loyerTotal],
+    ["Énergie", tx(ex) === "HT" ? `${eneRule}, ramené en HT` : eneRule, `${fmt(conso || 0, 1)} ${isEv(v) ? "kWh" : "L"}/100 km × ${fmt(km)} km`, ex.r.coutEnergie],
     ["TVS", "Barème 2026", `sur ${fmt(years, years % 1 ? 1 : 0)} an${years > 1 ? "s" : ""}`, ex.r.tvsTotal],
     ...(ex.r.malusCO2 + ex.r.malusPoids > 0 ? [["Malus", "Barème 2026 (CO2 et poids)", "à l'immatriculation", ex.r.malusCO2 + ex.r.malusPoids] as [string, string, string, number]] : []),
     ["AND", "25 % de (prix − plafond) ÷ 5 ans, chaque année", `${eur(ex.r.coutFiscalANDAnnuel)} × ${fmt(years, years % 1 ? 1 : 0)} ans`, ex.r.coutFiscalANDTotal],
@@ -512,7 +537,7 @@ function methodSlide(ctx: Ctx, n: number, t: number, a: Totals, e: EnergyParams)
     <p class="lede sm">Exemple : ${esc(nameOf(ex))}${ex.version ? ` ${esc(ex.version)}` : ""}</p>
     <table class="method"><tbody>
       ${rows.map(([k, rule, calc, val]) => `<tr><th>${k}</th><td>${esc(rule)}</td><td>${esc(calc)}</td><td class="r">${eur(val)}</td></tr>`).join("")}
-      <tr class="tot"><th>Coût complet TTC</th><td></td><td></td><td class="r"><b>${eur(ex.tco)}</b></td></tr>
+      <tr class="tot"><th>Coût complet ${tx(ex)}</th><td></td><td></td><td class="r"><b>${eur(ex.tco)}</b></td></tr>
     </tbody></table>
     <div class="mk">Ce que l'électrique change</div>
     <div class="mcards">${cards.map(([k, v, s]) => `<div class="mc"><span>${k}</span><b>${v}</b><p>${s}</p></div>`).join("")}</div>`);
@@ -625,6 +650,8 @@ section.dark .nav{color:#9a978f;} section.dark .nav .on{color:#fff;}
 .vrows.n4 .vinfo b{font-size:27px;} .vrows.n4 .ppill{margin:3px 0;}
 .ppill{display:inline-block;background:var(--ink);color:#fff;border-radius:12px;padding:6px 14px;margin:6px 0;font-size:18px;} .ppill b{display:inline;font-size:28px;}
 .stack{display:flex;height:56px;} .stack i{display:block;height:100%;} .stack i:first-child{border-radius:12px 0 0 12px;} .stack i:last-child{border-radius:0 12px 12px 0;}
+.vatwarn{margin-top:12px;padding:10px 20px;border-radius:12px;background:#FFF1D6;color:var(--ink);font-size:18px;line-height:1.3;} .vatwarn b{margin-right:10px;}
+.vright .tx{font-style:normal;font-size:20px;font-weight:600;margin-left:8px;}
 .vright{text-align:right;} .vright b{display:block;font-size:36px;} .vright .ref{font-size:20px;} .vright .dpill{font-size:20px;padding:5px 14px;margin-top:4px;}
 .exs{position:absolute;left:120px;right:120px;top:836px;display:grid;grid-template-columns:repeat(3,1fr);gap:26px;}
 .ex{border-top:2px solid var(--ink);padding-top:16px;} .ex p{margin:0;font-size:24px;line-height:1.4;}

@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { BEEV_JOURNEYS, MANDATORY_SERVICES, isUtilitaireCategory, type Charger, type LineItem, type ProjectType, type Vehicle } from "./catalog";
+import { BEEV_JOURNEYS, MANDATORY_SERVICES, isUtilitaireCategory, vatBasisOf, vatBasisOfAll, type Charger, type LineItem, type ProjectType, type Vehicle } from "./catalog";
 import { loadPdfSettings, hexToRgb } from "./pdf-settings";
 import { DEFAULT_PDF_CONFIG, DEFAULT_MODEL_Y_COMPARE_ROWS, type PdfDisplayConfig, type ModelYCompareRow, type ModelYComparePicto } from "./pdf-config";
 import { fetchTcoResultsForVehicles, type TcoResult } from "./tco-results";
@@ -3721,7 +3721,7 @@ async function drawVehiclePage(doc: jsPDF, sv: SelectedVehicle, e: EnergyParams,
         lookupText(TEXTS, "vehicles", "vehicle_scenarios_head_label", L("Scénario", "Scenario")),
         lookupText(TEXTS, "vehicles", "vehicle_scenarios_head_duration", L("Durée", "Duration")),
         lookupText(TEXTS, "vehicles", "vehicle_scenarios_head_kmtotal", L("Km total (contrat)", "Total km (contract)")),
-        lookupText(TEXTS, "vehicles", "vehicle_scenarios_head_monthly", L("Loyer mensuel TTC", "Monthly lease (incl. VAT)")),
+        isUtilPrice ? L("Loyer mensuel HT", "Monthly lease (excl. VAT)") : lookupText(TEXTS, "vehicles", "vehicle_scenarios_head_monthly", L("Loyer mensuel TTC", "Monthly lease (incl. VAT)")),
       ]],
       body: [
         [
@@ -7440,6 +7440,10 @@ async function drawVehicleComparator(doc: jsPDF, vehicles: SelectedVehicle[], gr
   const BEEV_BLUE: [number, number, number] = ADMIN_MODE ? [29, 29, 29] : [56, 9, 234];
 
   const showLoyer = items.some((sv) => (sv.negotiatedMonthly ?? 0) > 0);
+  // Utilitaires en HT, véhicules particuliers en TTC : en-tête selon la base commune,
+  // et mention par cellule quand le comparateur mélange les deux.
+  const cmpBasis = vatBasisOfAll(items.map((sv) => sv.vehicle));
+  const cmpTx = (sv: SelectedVehicle) => (cmpBasis === "mixte" ? ` ${vatBasisOf(sv.vehicle) === "HT" ? L("HT", "excl.") : L("TTC", "incl.")}` : "");
 
   // Conso par véhicule : kWh/100km (électrique) ou L/100km (autres).
   const consoOf = (sv: SelectedVehicle): { txt: string } => {
@@ -7457,7 +7461,7 @@ async function drawVehicleComparator(doc: jsPDF, vehicles: SelectedVehicle[], gr
   // colonne Véhicule reste à gauche (image + nom + chip).
   const cols: Col[] = [
     { key: "veh", header: L("Véhicule", "Vehicle"), align: "left" },
-    { key: "prix", header: L("Prix TTC", "Price (incl. VAT)"), align: "center" as const },
+    { key: "prix", header: cmpBasis === "mixte" ? L("Prix HT / TTC", "Price (excl./incl. VAT)") : cmpBasis === "HT" ? L("Prix HT", "Price (excl. VAT)") : L("Prix TTC", "Price (incl. VAT)"), align: "center" as const },
     ...(showLoyer ? [{ key: "loyer", header: L("Loyer/mois", "Lease/month"), align: "center" as const }] : []),
     { key: "auto", header: L("Autonomie", "Range"), align: "center" as const },
     { key: "conso", header: L("Conso", "Consumption"), align: "center" as const },
@@ -7467,8 +7471,8 @@ async function drawVehicleComparator(doc: jsPDF, vehicles: SelectedVehicle[], gr
   const cellFor = (sv: SelectedVehicle, key: string): string => {
     switch (key) {
       case "veh": return vehicleLabel(sv.vehicle);
-      case "prix": return sv.vehicle.priceTtc > 0 ? eur(sv.vehicle.priceTtc) : "—";
-      case "loyer": return (sv.negotiatedMonthly ?? 0) > 0 ? `${eurLoyer(sv.negotiatedMonthly)}${L("/mois", "/month")}` : "—";
+      case "prix": return sv.vehicle.priceTtc > 0 ? `${eur(sv.vehicle.priceTtc)}${cmpTx(sv)}` : "—";
+      case "loyer": return (sv.negotiatedMonthly ?? 0) > 0 ? `${eurLoyer(sv.negotiatedMonthly)}${cmpBasis === "HT" ? ` ${L("HT", "excl.")}` : cmpTx(sv)}${L("/mois", "/month")}` : "—";
       case "auto": return sv.vehicle.rangeWltp > 0 ? `${sv.vehicle.rangeWltp} km` : "—";
       case "conso": return consoOf(sv).txt;
       case "energie": return sv.vehicle.energy;
@@ -9174,7 +9178,7 @@ function drawCompetitorComparison(doc: jsPDF, vehicles: SelectedVehicle[]) {
       doc.setFont(BRAND_FONT, "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(...SUB);
-      doc.text(L("TTC/mois", "incl. VAT/month"), cx + 10, y + 70);
+      doc.text(vatBasisOf(sv.vehicle) === "HT" ? L("HT/mois", "excl. VAT/month") : L("TTC/mois", "incl. VAT/month"), cx + 10, y + 70);
       doc.setFontSize(8);
       doc.setTextColor(...INK);
       // Durée et kilométrage sur la MÊME ligne, séparés par un point médian
@@ -9985,19 +9989,29 @@ function drawFinancialSummary(
     // Pour les véhicules : récap LLD mensuel + annuel TTC (la fiscalité TVA récupérée)
     let monthlyTotal = 0;
     let annualTotal = 0;
+    // Utilitaires en HT, véhicules particuliers en TTC : jamais additionnés ensemble.
+    const finBasis = vatBasisOfAll(vehicles.map((sv) => sv.vehicle));
+    const finMixed = finBasis === "mixte";
+    let monthlyHt = 0;
+    let monthlyTtc = 0;
     const rows: Array<[string, string, string, string]> = [];
     vehicles.forEach((sv) => {
       const monthly = sv.negotiatedMonthly * sv.quantity;
       const annual = monthly * 12;
       monthlyTotal += monthly;
       annualTotal += annual;
+      const isHt = vatBasisOf(sv.vehicle) === "HT";
+      if (isHt) monthlyHt += monthly; else monthlyTtc += monthly;
+      const tx = finMixed ? ` ${isHt ? L("HT", "excl.") : L("TTC", "incl.")}` : "";
       rows.push([
-        `${sv.vehicle.brand} ${sv.vehicle.model}`,
+        `${sv.vehicle.brand} ${sv.vehicle.model}${finMixed && isHt ? L(" (utilitaire)", " (van)") : ""}`,
         `${sv.quantity} × ${sv.durationMonths} ${L("mois", "months")}`,
-        eurLoyer(sv.negotiatedMonthly),
-        eurLoyer(monthly),
+        `${eurLoyer(sv.negotiatedMonthly)}${tx}`,
+        `${eurLoyer(monthly)}${tx}`,
       ]);
     });
+    const finFoot = (label: string, value: number, strong: boolean) =>
+      ["", "", { content: label, styles: { fontStyle: "bold", halign: "right" } }, { content: eurLoyer(value), styles: strong ? { fontStyle: "bold", halign: "right", fillColor: ACCENT, textColor: 255 } : { fontStyle: "bold", halign: "right", fillColor: BG } }];
 
     autoTable(doc, {
       startY: y,
@@ -10006,13 +10020,21 @@ function drawFinancialSummary(
         lookupText(TEXTS, "common", "financial_head_vehicle", L("Véhicule", "Vehicle")),
         lookupText(TEXTS, "common", "financial_head_conditions", L("Conditions", "Terms")),
         lookupText(TEXTS, "common", "financial_head_unit_monthly", L("Loyer unitaire/mois", "Unit lease/month")),
-        lookupText(TEXTS, "common", "financial_head_total_monthly", L("Loyer mensuel TTC", "Monthly lease (incl. VAT)")),
+        finBasis === "TTC" ? lookupText(TEXTS, "common", "financial_head_total_monthly", L("Loyer mensuel TTC", "Monthly lease (incl. VAT)"))
+          : finBasis === "HT" ? L("Loyer mensuel HT", "Monthly lease (excl. VAT)") : L("Loyer mensuel", "Monthly lease"),
       ]],
       body: rows,
-      foot: [
-        ["", "", { content: lookupText(TEXTS, "common", "financial_foot_total_label", L("Loyer mensuel total TTC", "Total monthly lease (incl. VAT)")), styles: { fontStyle: "bold", halign: "right" } }, { content: eurLoyer(monthlyTotal), styles: { fontStyle: "bold", halign: "right", fillColor: BG } }],
-        ["", "", { content: L("Loyer annuel total TTC", "Total annual lease (incl. VAT)"), styles: { fontStyle: "bold", halign: "right" } }, { content: eurLoyer(annualTotal), styles: { fontStyle: "bold", halign: "right", fillColor: ACCENT, textColor: 255 } }],
-      ],
+      foot: (finMixed
+        ? [
+          finFoot(L("Loyer mensuel total utilitaires HT", "Total monthly lease, vans (excl. VAT)"), monthlyHt, false),
+          finFoot(L("Loyer mensuel total véhicules particuliers TTC", "Total monthly lease, cars (incl. VAT)"), monthlyTtc, false),
+          finFoot(L("Loyer annuel total utilitaires HT", "Total annual lease, vans (excl. VAT)"), monthlyHt * 12, true),
+          finFoot(L("Loyer annuel total véhicules particuliers TTC", "Total annual lease, cars (incl. VAT)"), monthlyTtc * 12, true),
+        ]
+        : [
+          finFoot(finBasis === "HT" ? L("Loyer mensuel total HT", "Total monthly lease (excl. VAT)") : lookupText(TEXTS, "common", "financial_foot_total_label", L("Loyer mensuel total TTC", "Total monthly lease (incl. VAT)")), monthlyTotal, false),
+          finFoot(finBasis === "HT" ? L("Loyer annuel total HT", "Total annual lease (excl. VAT)") : L("Loyer annuel total TTC", "Total annual lease (incl. VAT)"), annualTotal, true),
+        ]) as any,
       headStyles: { fillColor: INK, textColor: 255, fontSize: 9, fontStyle: "bold", font: BRAND_FONT },
       bodyStyles: { fontSize: 9.5, cellPadding: 6, textColor: INK, lineColor: RULE, font: BRAND_FONT },
       footStyles: { fontSize: 9.5, fillColor: BG, textColor: INK, font: BRAND_FONT },
@@ -10024,10 +10046,16 @@ function drawFinancialSummary(
     // Mention TVA
     doc.setFontSize(9);
     doc.setTextColor(...SUB);
-    doc.text(lookupText(TEXTS, "common", "financial_vehicles_tva_note", L(
+    doc.text(finBasis === "TTC" ? lookupText(TEXTS, "common", "financial_vehicles_tva_note", L(
       "Loyers exprimés en TTC. Conformément à la fiscalité LLD, la TVA sur le loyer véhicule électrique est récupérable à 100 %.",
       "Leases shown incl. VAT. Under LLD tax rules, VAT on the electric vehicle lease is 100% recoverable.",
-    )), M, y);
+    )) : finBasis === "HT" ? L(
+      "Loyers exprimés en HT : la TVA sur le loyer d'un véhicule utilitaire est récupérable par l'entreprise.",
+      "Leases shown excl. VAT: VAT on a light commercial vehicle lease is recoverable by the company.",
+    ) : L(
+      "Attention : utilitaires en HT (TVA récupérable), véhicules particuliers en TTC. Les deux bases ne sont pas additionnées.",
+      "Note: vans excl. VAT (recoverable), passenger cars incl. VAT. The two bases are not added together.",
+    ), M, y, { maxWidth: PAGE_W - M * 2 });
     y += 28;
   }
 
