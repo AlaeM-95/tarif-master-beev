@@ -113,7 +113,12 @@ export function displayName(v: { brand: string; model: string }): string {
 
 /** « PROPULSION (RWD) » -> « Propulsion (RWD) » ; une version déjà en casse mixte est laissée telle quelle. */
 export function displayVersion(raw: string): string {
-  const s = (raw ?? "").trim();
+  // Parenthèses vides héritées des imports (« Executive ()DHT » → « Executive (DHT) »).
+  const s = (raw ?? "").trim()
+    .replace(/\(\s*\)\s*([A-Za-zÀ-ÿ0-9+]+)/g, "($1)")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   if (!s || s !== s.toUpperCase() || !/[A-ZÀ-Ý]{4,}/.test(s)) return s;
   return s.replace(/[A-Za-zÀ-ÿ0-9+]+/g, (w) => (w.length <= 3 || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()));
 }
@@ -328,19 +333,28 @@ function coverSlide(ctx: Ctx): string {
 }
 
 function overviewSlide(ctx: Ctx, n: number, total: number, items: ModelCard[], inclus: string): string {
-  const cols = Math.min(3, items.length);
-  const dense = items.length > 3;
-  const cards = items.map((c) => `
-    <div class="ocard${dense ? " dense" : ""}">
+  // 1 à 3 modèles : une rangée de grandes cartes. 4 : grille 2 × 2 (cartes en
+  // largeur). 5 ou 6 : 3 colonnes de cartes compactes (photo + nom en tête, loyers
+  // dessous) pour que tout tienne dans la largeur de la slide.
+  const n = items.length;
+  const cols = n <= 3 ? n : n === 4 ? 2 : 3;
+  const mode = n <= 2 ? "" : n === 3 ? " trio" : n === 4 ? " dense" : " compact";
+  const mixed = vatBasisOfAll(items.map((c) => c.rep.sv.vehicle)) === "mixte";
+  const cards = items.map((c) => {
+    const basis = vatBasisOf(c.rep.sv.vehicle);
+    const badge = mixed ? `<span class="obasis ${basis === "HT" ? "ht" : "ttc"}">${basis === "HT" ? "Utilitaire · HT" : "TTC"}</span>` : "";
+    return `
+    <div class="ocard${mode}">
       ${photo(c.rep.sv.vehicle, "ophoto")}
-      <div class="oname">${esc(c.rep.name)}</div>
+      <div class="ohead"><div class="oname">${esc(c.rep.name)}</div>${badge}</div>
       <div class="oversion">${esc(c.rep.version)}</div>
       <div class="chips">${chipsHtml(c)}</div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   return lightFrame(ctx, n, total, `
     <div class="eyebrow">VOS DEVIS</div>
     <h2 class="t">Les loyers, modèle par modèle.</h2>
-    <div class="ogrid" style="grid-template-columns:repeat(${cols},1fr)">${cards}</div>
+    <div class="ogrid${mode}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cards}</div>
     ${inclus ? `<div class="pill-note">${inclus}</div>` : ""}`);
 }
 
@@ -638,6 +652,38 @@ h2.t.light{color:var(--beige);font-weight:500;}
 .ocard.dense .chip-p{font-size:46px;} .ocard.dense .chip{padding:12px 16px;border-radius:18px;} .ocard.dense .chip-k{font-size:15px;} .ocard.dense .chip-u{font-size:14px;}
 .ocard .chips{margin-top:auto;}
 .ocard.dense .chips{margin-top:0;grid-column:2;}
+.ocard{min-width:0;}
+.chip-p{white-space:nowrap;}
+.ocard.trio{height:590px;padding:30px;}
+.ocard.trio .ophoto{height:220px;}
+.ocard.trio .oname{font-size:34px;}
+.ocard.trio .oversion{font-size:20px;margin-bottom:18px;}
+.ocard.trio .chips{gap:14px;}
+.ocard.trio .chip{padding:18px 20px 20px;border-radius:22px;min-width:0;}
+.ocard.trio .chip-k{font-size:16px;white-space:nowrap;}
+.ocard.trio .chip-p{font-size:58px;}
+.ocard.trio .chip-u{font-size:15px;}
+.ohead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;}
+.ohead .oname{min-width:0;}
+.obasis{font-size:15px;font-weight:600;letter-spacing:.02em;border-radius:99px;padding:5px 12px;white-space:nowrap;}
+.obasis.ht{background:var(--black);color:#fff;} .obasis.ttc{background:var(--taupe);color:var(--fg-2);}
+.ocard.dense .ohead{grid-column:2;margin-top:0;}
+.ocard.dense .ohead .oname{margin-top:0;}
+.ocard.dense .oversion{grid-column:2;}
+.ogrid.dense{gap:30px 34px;}
+/* 5-6 modèles : 3 colonnes compactes */
+.ogrid.compact{gap:26px 26px;}
+.ocard.compact{height:282px;padding:22px 24px;display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:18px;}
+.ocard.compact .ophoto{grid-row:1/3;height:100px;align-self:center;}
+.ocard.compact .ohead{grid-column:2;align-self:end;}
+.ocard.compact .oname{font-size:29px;margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ocard.compact .oversion{grid-column:2;font-size:16px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ocard.compact .chips{grid-column:1/3;margin-top:16px;align-self:end;gap:12px;}
+.ocard.compact .chip{padding:12px 16px 12px;border-radius:18px;min-width:0;}
+.ocard.compact .chip-k{font-size:14px;white-space:nowrap;}
+.ocard.compact .chip-p{font-size:52px;margin-top:4px;}
+.ocard.compact .chip-u{font-size:13px;}
+.ocard.compact .obasis{font-size:12px;padding:4px 9px;}
 .noimg{display:flex;align-items:center;justify-content:center;background:var(--taupe);border-radius:22px;color:var(--fg-3);font-size:26px;}
 .pill-note{position:absolute;left:96px;bottom:104px;background:#fff;border-radius:99px;padding:20px 34px;font-size:24px;}
 .pill-note b{font-weight:600;}
